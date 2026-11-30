@@ -1,3 +1,4 @@
+import { parseDailyBreadSnapshot, type DailyBreadSnapshot } from "./dailyBread";
 import { parseMorningFoundationSession, type MorningFoundationSession } from "./morningFoundation";
 import type { LivingHopeGoalRow } from "@/lib/livingHope/api";
 import type { LivingHopeWorkbookContent } from "@/lib/livingHope/workbookTypes";
@@ -50,6 +51,7 @@ export const DAILY_ASSIGNMENT_FIELDS: {
 ];
 
 export interface MorningConnectionNotes {
+  daily_bread?: DailyBreadSnapshot;
   foundation?: MorningFoundationSession;
   worship_note?: string;
   /** @deprecated Legacy single field — use thanksgiving_now / thanksgiving_not_yet */
@@ -301,6 +303,7 @@ export function parseConnectionNotes(raw: unknown): MorningConnectionNotes {
     }
   }
   return {
+    daily_bread: parseDailyBreadSnapshot(o.daily_bread),
     foundation: o.foundation ? parseMorningFoundationSession(o.foundation) : undefined,
     worship_note: o.worship_note ? String(o.worship_note) : undefined,
     ...compactThanksgivingLists(parseThanksgivingLists(o)),

@@ -24,6 +24,10 @@ describe("buildMorningReviewJournalContent", () => {
         prayer_note: "Guide my business today.",
         conversation_entry_id: "conv-entry-1",
         scripture_ref: "James 1:5",
+        daily_bread: {
+          requestId: "request-1", requestTitle: "Work provision", scriptureRefs: ["Philippians 4:19"],
+          prayer: "Provide work for our household.", action: "Call the realtor",
+        },
         scripture_reflection: "Wisdom for today's decisions.",
         story_recall: "**Story:** Walking into the office with peace.\n\n**Scene:** I'm at the door.",
         covering_note: "I cover my home and business in Your blood.",
@@ -73,6 +77,11 @@ describe("buildMorningReviewJournalContent", () => {
     expect(body).toContain("Today's assignment");
     expect(body).toContain("Walk 20 minutes");
     expect(body).toContain("Fix outage");
+    expect(body).toContain("The one thing:** Call the borrower");
+    expect(body).toContain("## Daily Bread");
+    expect(body).toContain("Work provision");
+    expect(body).toContain("Provide work for our household.");
+    expect(body).toContain("Daily Bread action:** Call the realtor");
     expect(body).toContain("I am submitted to God.");
     expect(body).toContain("Walking into the office");
     expect(body).toContain("I'm at the door.");
@@ -88,6 +97,7 @@ describe("buildMorningReviewJournalContent", () => {
     expect(body).toContain("[ ] Read letter");
     expect(summary).toContain("dashboard green");
     expect(verseRefs).toContain("James 1:5");
+    expect(verseRefs).toContain("Philippians 4:19");
     expect(verseRefs).toContain("Rom 12:2");
     expect(verseRefs).toContain("Prov 16:3");
   });

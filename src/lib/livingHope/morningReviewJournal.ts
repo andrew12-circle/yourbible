@@ -105,6 +105,7 @@ export function buildMorningReviewJournalContent(ctx: MorningReviewJournalContex
       })
       .filter(Boolean) ?? [];
 
+  const dailyBread = ctx.connectionNotes?.daily_bread;
   const assignment = ctx.connectionNotes?.daily_assignment;
   const assignmentLines: string[] = [];
   if (assignment?.spiritual?.trim()) assignmentLines.push(`- **Abide:** ${assignment.spiritual.trim()}`);
@@ -113,6 +114,8 @@ export function buildMorningReviewJournalContent(ctx: MorningReviewJournalContex
   if (assignment?.business?.trim()) assignmentLines.push(`- **Work:** ${assignment.business.trim()}`);
   if (assignment?.mustDo?.trim()) assignmentLines.push(`- **The one thing:** ${assignment.mustDo.trim()}`);
   if (assignment?.avoid?.trim()) assignmentLines.push(`- **Protect the day from:** ${assignment.avoid.trim()}`);
+
+  if (dailyBread?.action.trim()) assignmentLines.push(`- **Daily Bread action:** ${dailyBread.action.trim()}`);
 
   const routineLines =
     ctx.workbook?.routine
@@ -153,6 +156,11 @@ export function buildMorningReviewJournalContent(ctx: MorningReviewJournalContex
         )
       : section("Scripture", ctx.connectionNotes?.scripture_reflection),
     section("Conversation", conversationSection),
+    dailyBread ? section("Daily Bread", [
+      dailyBread.requestTitle,
+      dailyBread.scriptureRefs.join(" · "),
+      dailyBread.prayer.trim(),
+    ].filter(Boolean).join("\n\n")) : "",
     section("Manifesto", manifesto),
     visionParts.length ? section("Vision", visionParts.join("\n\n")) : "",
     section("Story", storyBody || undefined),
@@ -184,6 +192,7 @@ export function buildMorningReviewJournalContent(ctx: MorningReviewJournalContex
     ...new Set([
       ...PHASE_SCRIPTURES,
       ...(scriptureRef ? [scriptureRef] : []),
+      ...(dailyBread?.scriptureRefs ?? []),
       ...goalScriptures.map((r) => String(r).trim()),
     ]),
   ].filter(Boolean);
@@ -282,6 +291,8 @@ export async function syncMorningReviewToJournal(
     ctx.connectionNotes?.conversation_entry_id?.trim(),
   ].filter((id): id is string => Boolean(id && id !== entryId));
   const links = [...verseLinks(verseRefs), ...beliefLinks(beliefIds), ...entryLinks(linkedEntryIds)];
+  const requestId = ctx.connectionNotes?.daily_bread?.requestId;
+  if (requestId) links.push({ kind: "prayer_request", ref: { id: requestId } });
   const { data: existingLinks, error: linksError } = await supabase.from("journal_entry_links")
     .select("target_kind,target_ref").eq("entry_id", entryId).eq("user_id", userId);
   if (linksError) throw linksError;

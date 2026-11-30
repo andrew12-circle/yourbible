@@ -229,6 +229,13 @@ export function localGetTodayReview(userId: string): LivingHopeReviewRow | null 
   return bundleFor(userId).reviews.find((r) => r.review_date === today) ?? null;
 }
 
+export function localGetLatestDailyBreadReview(userId: string): LivingHopeReviewRow | null {
+  return bundleFor(userId).reviews
+    .filter(({ connection_notes }) => connection_notes && typeof connection_notes === "object"
+      && !Array.isArray(connection_notes) && connection_notes.daily_bread)
+    .sort((a, b) => b.review_date.localeCompare(a.review_date))[0] ?? null;
+}
+
 export function localSaveMorningReview(
   userId: string,
   input: MorningReviewPayload,

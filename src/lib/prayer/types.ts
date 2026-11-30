@@ -101,6 +101,8 @@ export type UpdatePrayerRequestInput = Partial<{
 }>;
 
 export type CreateTimelineEventInput = {
+  /** Stable client ID for retrying the same insert after a lost response. */
+  id?: string;
   prayerRequestId: string;
   eventKind: PrayerTimelineEventKind;
   title: string;
