@@ -193,6 +193,7 @@ export async function createTimelineEvent(
   const { data, error } = await supabase
     .from("prayer_request_timeline_events")
     .insert({
+      ...(input.id ? { id: input.id } : {}),
       user_id: userId,
       prayer_request_id: input.prayerRequestId,
       event_kind: input.eventKind,
@@ -203,6 +204,16 @@ export async function createTimelineEvent(
     })
     .select(TIMELINE_SELECT)
     .maybeSingle();
+  if (error?.code === "23505" && input.id) {
+    const existing = await supabase.from("prayer_request_timeline_events")
+      .select(TIMELINE_SELECT)
+      .eq("id", input.id)
+      .eq("user_id", userId)
+      .eq("prayer_request_id", input.prayerRequestId)
+      .maybeSingle();
+    if (existing.error) throwSupabaseError(existing.error);
+    if (existing.data) return rowToTimelineEvent(existing.data);
+  }
   if (error) throwSupabaseError(error);
   if (!data) return null;
   return rowToTimelineEvent(data as Record<string, unknown>);

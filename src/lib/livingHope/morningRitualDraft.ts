@@ -1,3 +1,4 @@
+import type { DailyBreadDraft } from "./dailyBread";
 import { emptyMorningFoundationSession, parseMorningFoundationSession, type MorningFoundationSession } from "./morningFoundation";
 import type { GoalTouch } from "@/lib/livingHope/api";
 import { localDateISO } from "@/lib/lifePriorities";
@@ -30,6 +31,7 @@ export interface MorningRitualDraft {
   thanksgivingNotYet: string[];
   scriptureReflection: string;
   dailyAssignment: DailyAssignment;
+  dailyBread?: DailyBreadDraft;
   surrender: string;
   covering: string;
   storySelectedIndex: number | null;
@@ -63,6 +65,7 @@ export interface MorningRitualDraftInput {
   thanksgivingNotYet: string[];
   scriptureReflection: string;
   dailyAssignment: DailyAssignment;
+  dailyBread?: DailyBreadDraft;
   surrender: string;
   covering: string;
   storySelectedIndex: number | null;
@@ -120,6 +123,7 @@ export function saveMorningRitualDraft(userId: string, input: MorningRitualDraft
     thanksgivingNotYet: input.thanksgivingNotYet,
     scriptureReflection: input.scriptureReflection,
     dailyAssignment: input.dailyAssignment,
+    dailyBread: input.dailyBread,
     surrender: input.surrender,
     covering: input.covering,
     storySelectedIndex: input.storySelectedIndex,

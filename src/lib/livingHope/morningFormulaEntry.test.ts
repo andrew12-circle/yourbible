@@ -87,6 +87,11 @@ describe("morningRitualDraft", () => {
       thanksgivingNow: ["Grace", "", "", "", ""],
       thanksgivingNotYet: ["", "", "", "", ""],
       scriptureReflection: "Mercy",
+      dailyBread: {
+        selection: { requestId: "request-1", requestTitle: "Work provision", scriptureRefs: ["Matthew 6:9–13"],
+          prayer: "Give me wisdom.", action: "Make the first call" },
+        update: { id: "event-1", requestId: "request-1", text: "I left a message." },
+      },
       dailyAssignment: { spiritual: "Pray", health: "", family: "", business: "", mustDo: "", avoid: "" },
       surrender: "",
       covering: "",
@@ -97,6 +102,8 @@ describe("morningRitualDraft", () => {
     expect(draft?.reviewDate).toBe(localDateISO());
     expect(draft?.expressMode).toBe(true);
     expect(draft?.scriptureReflection).toBe("Mercy");
+    expect(draft?.dailyBread?.selection).toMatchObject({ requestId: "request-1", action: "Make the first call" });
+    expect(draft?.dailyBread?.update).toEqual({ id: "event-1", requestId: "request-1", text: "I left a message." });
     expect(draft?.stepLabel).toBe("Scripture");
 
     const summary = summarizeMorningRitualDraft(draft);

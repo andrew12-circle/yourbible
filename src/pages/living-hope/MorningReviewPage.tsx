@@ -1,3 +1,5 @@
+import { DailyBreadToday, MorningDailyBread } from "@/components/living-hope/MorningDailyBread";
+import { useDailyBread } from "@/hooks/useDailyBread";
 import { MorningFoundationContext } from "@/components/living-hope/foundation/MorningFoundationContext";
 import { carryMorningAction, emptyMorningFoundationSession, initializeMorningFoundationSession, parseMorningFoundation, parseMorningFoundationSession, type MorningFoundationSession } from "@/lib/livingHope/morningFoundation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -63,7 +65,12 @@ import { completeDailyAlignmentHabit } from "@/lib/habits/api";
 import { localDateISO } from "@/lib/lifePriorities";
 
 export default function MorningReviewPage() {
-  const { user, profile, loading } = useAuth();
+  const auth = useAuth();
+  return <MorningReviewSession key={auth.user?.id ?? "guest"} auth={auth} />;
+}
+
+function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
+  const { user, profile, loading } = auth;
   const navigate = useNavigate();
   const { busy, goals, letter, load, setTodayReview } = useLivingHope(user?.id);
   const { busy: wbBusy, workbook, update: updateWorkbook, save: saveWorkbook, flush: flushWorkbook } = useLivingHopeWorkbook(user?.id);
@@ -138,6 +145,8 @@ export default function MorningReviewPage() {
   const formalName = formatFormalGreetingName(resolveProfileDisplayName(profile, user));
   const useGuidedUi = guidedMode && !expressMode;
   const formulaTimer = useMorningFormulaTimer(steps, stepIndex);
+  const bread = useDailyBread(user?.id, !loading);
+  const { draft: dailyBread, selection: dailyBreadSelection, setDraft: setDailyBreadDraft } = bread;
 
   const applyDraftRestore = useCallback((draft: MorningRitualDraft) => {
     pendingDraftRestore.current = draft;
@@ -152,10 +161,11 @@ export default function MorningReviewPage() {
     setThanksgivingNotYet(draft.thanksgivingNotYet);
     setScriptureReflection(draft.scriptureReflection);
     setDailyAssignmentState(draft.dailyAssignment);
+    setDailyBreadDraft(draft.dailyBread ?? {});
     if (draft.surrender.trim()) setSurrender(draft.surrender);
     if (draft.covering.trim()) setCovering(draft.covering);
     setStorySelectedIndex(draft.storySelectedIndex);
-  }, []);
+  }, [setDailyBreadDraft]);
 
   const draftInput = useMemo(
     () => ({
@@ -174,6 +184,7 @@ export default function MorningReviewPage() {
       thanksgivingNotYet,
       scriptureReflection,
       dailyAssignment,
+      dailyBread,
       surrender,
       covering,
       storySelectedIndex,
@@ -194,6 +205,7 @@ export default function MorningReviewPage() {
       thanksgivingNotYet,
       scriptureReflection,
       dailyAssignment,
+      dailyBread,
       surrender,
       covering,
       storySelectedIndex,
@@ -394,6 +406,7 @@ export default function MorningReviewPage() {
       story_recall: storyRecall.trim() || undefined,
       covering_note: covering.trim() || undefined,
       daily_assignment: dailyAssignment,
+      daily_bread: dailyBreadSelection ?? undefined,
       foundation,
     };
   }, [
@@ -404,6 +417,7 @@ export default function MorningReviewPage() {
     scripture?.reference,
     scriptureReflection,
     dailyAssignment,
+    dailyBreadSelection,
     foundation,
     storyRecall,
     covering,
@@ -608,8 +622,12 @@ export default function MorningReviewPage() {
               transition={{ duration: reducedMotion ? 0 : 0.15 }}
               className="flex-1 flex flex-col"
             >
+              {step.kind === "prayer" && <MorningDailyBread userId={user.id} bread={bread} />}
+              {step.kind === "assignment" && <DailyBreadToday userId={user.id} bread={bread} />}
               {step.kind === "done" ? <MorningSessionComplete key={`${user.id}:${journalEntryId}`} userId={user.id} entryId={journalEntryId}
-                reference={scripture?.reference} reflection={scriptureReflection} assignment={dailyAssignment} /> : useGuidedUi ? (
+                reference={scripture?.reference} reflection={scriptureReflection} assignment={dailyAssignment}>
+                  <DailyBreadToday userId={user.id} bread={bread} />
+                </MorningSessionComplete> : useGuidedUi ? (
                 <MorningGuidedExperience
                   step={step}
                   formalName={formalName}

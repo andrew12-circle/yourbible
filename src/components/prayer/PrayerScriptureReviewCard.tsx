@@ -63,8 +63,8 @@ export function PrayerScriptureReviewCard({
   }, [bibleId, book, chapter, loading, passage]);
 
   useEffect(() => {
-    if (open) void loadPassage();
-  }, [open, loadPassage]);
+    if (open && !error) void loadPassage();
+  }, [open, error, loadPassage]);
 
   const verses = passage ? versesForRef(passage, reference) : [];
 
@@ -116,7 +116,12 @@ export function PrayerScriptureReviewCard({
               Loading verse…
             </p>
           ) : error ? (
-            <p className="text-xs text-destructive leading-relaxed">{error}</p>
+            <div className="text-xs text-destructive leading-relaxed">
+              <p>{error}</p>
+              <Button type="button" variant="link" className="h-auto p-0 text-xs" onClick={() => void loadPassage()}>
+                Retry
+              </Button>
+            </div>
           ) : verses.length ? (
             <div className="space-y-1.5 text-sm leading-relaxed text-foreground">
               {verses.map((v) => (

@@ -1,3 +1,4 @@
+import { parseDailyBreadSnapshot } from "@/lib/livingHope/dailyBread";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables, TablesInsert, TablesUpdate } from "@/integrations/supabase/types";
 import { computeUnlockAt, defaultLetterTitle } from "@/lib/livingHope/letterSections";
@@ -7,6 +8,7 @@ import {
   localDeleteGoal,
   localGetLetter,
   localGetTodayReview,
+  localGetLatestDailyBreadReview,
   localListGoals,
   localSaveMorningReview,
   localDeleteGoalById,
@@ -191,6 +193,25 @@ export async function getTodayReview(userId: string): Promise<LivingHopeReviewRo
     if (!isSupabaseMissingTable(e)) throw e;
     return localGetTodayReview(userId);
   }
+}
+
+export async function getLatestDailyBread(userId: string) {
+  const { data, error } = await supabase
+    .from("living_hope_reviews")
+    .select("review_date,connection_notes")
+    .eq("user_id", userId)
+    .lte("review_date", localDateISO())
+    .not("connection_notes->daily_bread->>requestId", "is", null)
+    .order("review_date", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error && !isSupabaseMissingTable(error)) throwSupabaseError(error);
+  const row = error ? localGetLatestDailyBreadReview(userId) : data;
+  const notes = row?.connection_notes;
+  const snapshot = notes && typeof notes === "object" && !Array.isArray(notes)
+    ? parseDailyBreadSnapshot(notes.daily_bread)
+    : undefined;
+  return row && snapshot ? { reviewDate: row.review_date, snapshot } : null;
 }
 
 export interface MorningReviewPayload {
