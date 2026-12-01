@@ -10,11 +10,15 @@ type Props = {
   goalTotal: number;
   onStepIndexChange: (index: number) => void;
   disabled?: boolean;
+  completedStepKeys?: string[];
 };
 
-export function MorningRitualStepNav({ steps, stepIndex, goalTotal, onStepIndexChange, disabled }: Props) {
+export function MorningRitualStepNav({ steps, stepIndex, goalTotal, onStepIndexChange, disabled, completedStepKeys }: Props) {
   const disclosure = useRef<HTMLDetailsElement>(null);
   const { activities, position, total } = morningStepProgress(steps, stepIndex);
+
+  const completed = new Set(completedStepKeys ?? steps.slice(0, stepIndex).map(ritualStepKey));
+  const lastReached = Math.max(stepIndex, ...steps.map((s, i) => completed.has(ritualStepKey(s)) ? i + 1 : 0));
 
   useEffect(() => {
     if (disclosure.current) disclosure.current.open = false;
@@ -50,17 +54,17 @@ export function MorningRitualStepNav({ steps, stepIndex, goalTotal, onStepIndexC
             <li key={ritualStepKey(step)}>
               <button
                 type="button"
-                disabled={disabled || index > stepIndex}
+                disabled={disabled || index > lastReached}
                 aria-current={index === stepIndex ? "step" : undefined}
                 className={cn("morning-step-option", index === stepIndex && "is-current")}
                 onClick={() => {
-                  if (disabled || index > stepIndex) return;
+                  if (disabled || index > lastReached) return;
                   onStepIndexChange(index);
                   if (disclosure.current) disclosure.current.open = false;
                 }}
               >
                 <span>{ritualStepLabel(step, activities.filter((s) => s.step.kind === "goal").findIndex((s) => s.index === index), goalTotal)}</span>
-                {index < stepIndex && <Check className="h-4 w-4 shrink-0" aria-hidden="true" />}
+                {completed.has(ritualStepKey(step)) && <Check className="h-4 w-4 shrink-0" aria-hidden="true" />}
               </button>
             </li>
           ))}
@@ -78,7 +82,7 @@ export function MorningRitualStepNav({ steps, stepIndex, goalTotal, onStepIndexC
         {activities.map(({ step, index }) => (
           <span key={ritualStepKey(step)} aria-hidden="true" className={cn(
             "morning-step-marker",
-            index < stepIndex && "is-complete",
+            completed.has(ritualStepKey(step)) && "is-complete",
             index === stepIndex && "is-current",
           )}><span /></span>
         ))}
