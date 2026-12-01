@@ -50,6 +50,16 @@ function setPrefersDark(matches: boolean) {
   });
 }
 
+function openNotepadMenu() {
+  const trigger = screen.getByRole("button", { name: "Notepad menu" });
+  if (trigger.getAttribute("aria-expanded") !== "true") fireEvent.click(trigger);
+}
+
+function notepadAction(name: string) {
+  openNotepadMenu();
+  return screen.getByRole("button", { name });
+}
+
 describe("SketchPad", () => {
   beforeEach(() => {
     setPrefersDark(false);
@@ -164,6 +174,26 @@ describe("SketchPad", () => {
     const canvas = screen.getByLabelText("Notepad writing surface");
     expect(touch(canvas, "touchstart")).toBe(true);
     expect(touch(canvas, "touchmove")).toBe(true);
+  });
+
+  it("keeps notebook actions in the bottom tool dock and closes the menu after page changes", () => {
+    render(<SketchPad open onClose={vi.fn()} onSave={vi.fn()} />);
+    const quickTools = screen.getByRole("toolbar", { name: "Notepad quick tools" });
+    const trigger = screen.getByRole("button", { name: "Notepad menu" });
+    expect(quickTools).toContainElement(trigger);
+    expect(screen.queryByRole("button", { name: "Add page" })).not.toBeInTheDocument();
+    openNotepadMenu();
+    expect(screen.getByText("Page 1 of 1")).toBeInTheDocument();
+    expect(notepadAction("Previous page")).toBeDisabled();
+    expect(notepadAction("Next page")).toBeDisabled();
+    fireEvent.click(notepadAction("Add page"));
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    openNotepadMenu();
+    expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(screen.getByRole("button", { name: "Show markup tools" }));
+    expect(screen.getByRole("toolbar", { name: "Handwritten markup tools" })).toContainElement(screen.getByRole("button", { name: "Notepad menu" }));
   });
 
   it("shows docked markup toolbar with pen variants", () => {
@@ -317,7 +347,7 @@ describe("SketchPad", () => {
     Object.assign(pointerUp, { pointerId: 2, pointerType: "pen" });
     act(() => { canvas.dispatchEvent(pointerUp); });
 
-    fireEvent.click(screen.getByRole("button", { name: "Close handwritten" }));
+    fireEvent.click(notepadAction("Close handwritten"));
 
     await vi.waitFor(() => {
       expect(onClose).toHaveBeenCalled();
@@ -354,7 +384,7 @@ describe("SketchPad", () => {
     Object.assign(pointerUp, { pointerId: 3, pointerType: "pen" });
     act(() => { canvas.dispatchEvent(pointerUp); });
 
-    fireEvent.click(screen.getByRole("button", { name: "Close handwritten" }));
+    fireEvent.click(notepadAction("Close handwritten"));
 
     await vi.waitFor(() => {
       expect(onUnsavedExit).toHaveBeenCalledWith(expect.objectContaining({ type: "image/png" }));
@@ -392,15 +422,16 @@ describe("SketchPad", () => {
     const onSave = vi.fn();
     render(<SketchPad open onClose={vi.fn()} onSave={onSave} draftKey="multipage" />);
     writeStroke(100, 120);
-    fireEvent.click(screen.getByRole("button", { name: "Add page" }));
+    fireEvent.click(notepadAction("Add page"));
     writeStroke(250, 300);
-    fireEvent.click(screen.getByRole("button", { name: "Previous page" }));
+    fireEvent.click(notepadAction("Previous page"));
     fireEvent.click(screen.getByRole("button", { name: "Show markup tools" }));
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
-    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
-    fireEvent.click(screen.getByRole("button", { name: "Add page" }));
-    expect(screen.getByText("3 / 3")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Save notepad" }));
+    fireEvent.click(notepadAction("Next page"));
+    fireEvent.click(notepadAction("Add page"));
+    openNotepadMenu();
+    expect(screen.getByText("Page 3 of 3")).toBeInTheDocument();
+    fireEvent.click(notepadAction("Save notepad"));
     await vi.waitFor(() => expect(onSave).toHaveBeenCalledOnce());
     const notebook = await decodeNotebookPng(onSave.mock.calls[0][0]);
     expect(notebook?.pages).toHaveLength(3);
@@ -414,19 +445,21 @@ describe("SketchPad", () => {
     const onSave = vi.fn();
     const first = render(<SketchPad open onClose={vi.fn()} onSave={onSave} />);
     writeStroke(100, 120);
-    fireEvent.click(screen.getByRole("button", { name: "Add page" }));
+    fireEvent.click(notepadAction("Add page"));
     writeStroke(250, 300);
-    fireEvent.click(screen.getByRole("button", { name: "Save notepad" }));
+    fireEvent.click(notepadAction("Save notepad"));
     await vi.waitFor(() => expect(onSave).toHaveBeenCalledOnce());
     const file = onSave.mock.calls[0][0] as File;
     first.unmount();
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: true, blob: async () => file } as Response);
     render(<SketchPad open onClose={vi.fn()} onSave={vi.fn()} backgroundImageUrl="https://example.test/sketch-saved.png" />);
     await vi.waitFor(() => expect(screen.queryByText("Opening notepad…")).not.toBeInTheDocument());
-    expect(screen.getByText("2 / 2")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Previous page" }));
-    expect(screen.getByText("1 / 2")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Save notepad" })).toBeEnabled();
+    openNotepadMenu();
+    expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
+    fireEvent.click(notepadAction("Previous page"));
+    openNotepadMenu();
+    expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
+    expect(notepadAction("Save notepad")).toBeEnabled();
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 
@@ -435,7 +468,7 @@ describe("SketchPad", () => {
     writeStroke(100, 120);
     fireEvent.click(screen.getByRole("button", { name: "Show markup tools" }));
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
-    fireEvent.click(screen.getByRole("button", { name: "Close handwritten" }));
+    fireEvent.click(notepadAction("Close handwritten"));
     await vi.waitFor(() => expect(loadSketchDraft("empty-after-undo")?.notebook?.pages[0].strokes).toHaveLength(0));
     first.unmount();
     render(<SketchPad open onClose={vi.fn()} onSave={vi.fn()} draftKey="empty-after-undo" />);
@@ -448,7 +481,7 @@ describe("SketchPad", () => {
     render(<SketchPad open onClose={vi.fn()} onSave={vi.fn()} backgroundImageUrl="https://example.test/sketch-saved.png" />);
     await vi.waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Notepad unavailable"));
     writeStroke(100, 120);
-    expect(screen.getByRole("button", { name: "Save notepad" })).toBeDisabled();
+    expect(notepadAction("Save notepad")).toBeDisabled();
   });
 
   it("fills the viewport outside parent panel padding and keeps controls floating", () => {
@@ -464,7 +497,7 @@ describe("SketchPad", () => {
     const onSave = vi.fn();
     render(<SketchPad open clearDraftOnSave draftKey="save-now" onClose={vi.fn()} onSave={onSave} />);
     writeStroke(111, 222);
-    fireEvent.click(screen.getByRole("button", { name: "Save notepad" }));
+    fireEvent.click(notepadAction("Save notepad"));
     await vi.waitFor(() => expect(onSave).toHaveBeenCalledOnce());
     const saved = await decodeNotebookPng(onSave.mock.calls[0][0]);
     expect(saved?.pages[0].strokes[0].points[0]).toMatchObject({ x: 111, y: 222 });
@@ -477,10 +510,10 @@ describe("SketchPad", () => {
     const onClose = vi.fn();
     render(<SketchPad open draftKey="closing" onClose={onClose} onSave={vi.fn()} onUnsavedExit={onUnsavedExit} />);
     writeStroke(100, 120);
-    fireEvent.click(screen.getByRole("button", { name: "Close handwritten" }));
+    fireEvent.click(notepadAction("Close handwritten"));
     await vi.waitFor(() => expect(onUnsavedExit).toHaveBeenCalledOnce());
     writeStroke(500, 400);
-    expect(screen.getByRole("button", { name: "Add page" })).toBeDisabled();
+    expect(notepadAction("Add page")).toBeDisabled();
     expect(onClose).not.toHaveBeenCalled();
     await act(async () => { complete(); });
     expect(onClose).toHaveBeenCalledOnce();
@@ -494,7 +527,7 @@ describe("SketchPad", () => {
     });
     const onUnsavedExit = vi.fn();
     render(<SketchPad open draftKey="recovered" onClose={vi.fn()} onSave={vi.fn()} onUnsavedExit={onUnsavedExit} />);
-    fireEvent.click(screen.getByRole("button", { name: "Close handwritten" }));
+    fireEvent.click(notepadAction("Close handwritten"));
     await vi.waitFor(() => expect(onUnsavedExit).toHaveBeenCalledOnce());
     expect((await decodeNotebookPng(onUnsavedExit.mock.calls[0][0]))?.pages[0].strokes).toHaveLength(1);
   });
@@ -509,7 +542,7 @@ describe("SketchPad", () => {
       vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockReturnValue(rect);
       act(() => window.dispatchEvent(new Event("resize")));
     }
-    fireEvent.click(screen.getByRole("button", { name: "Save notepad" }));
+    fireEvent.click(notepadAction("Save notepad"));
     await vi.waitFor(() => expect(onSave).toHaveBeenCalledOnce());
     const page = (await decodeNotebookPng(onSave.mock.calls[0][0]))?.pages[0];
     expect(page).toMatchObject({ width: 800, height: 500 });
@@ -523,7 +556,7 @@ describe("SketchPad", () => {
     writeStroke(100, 120);
     view.rerender(<SketchPad open draftKey="frozen" backgroundImageUrl="https://example.test/sketch-refresh.png?v=2" onClose={vi.fn()} onSave={onSave} />);
     writeStroke(150, 170);
-    fireEvent.click(screen.getByRole("button", { name: "Save notepad" }));
+    fireEvent.click(notepadAction("Save notepad"));
     await vi.waitFor(() => expect(onSave).toHaveBeenCalledOnce());
     expect((await decodeNotebookPng(onSave.mock.calls[0][0]))?.pages[0].strokes).toHaveLength(2);
     expect(fetchMock).not.toHaveBeenCalled();

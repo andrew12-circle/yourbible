@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronLeft, ChevronRight, Clock, Keyboard, Loader2, Plus, Save, X } from "lucide-react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { ChevronLeft, ChevronRight, Clock, Keyboard, Loader2, Menu, Plus, Save, X } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useHandwrittenPreferredJournal, useIsTabletPortrait } from "@/hooks/use-reader-layout";
 import { useLockPageZoom } from "@/hooks/useLockPageZoom";
@@ -159,6 +159,26 @@ export default function SketchPad({
   const [rulerLength, setRulerLength] = useState(400);
   const [snapToRuler, setSnapToRuler] = useState(true);
   const [toolbarCollapsed, setToolbarCollapsed] = useState(initialToolbarCollapsed);
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const actionsId = useId();
+  const actionsButtonRef = useRef<HTMLButtonElement>(null);
+  const actionsPanelRef = useRef<HTMLDivElement>(null);
+  const dismissActions = useCallback(() => {
+    setActionsOpen(false);
+    actionsButtonRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  useEffect(() => {
+    if (!open || !actionsOpen) return;
+    const outside = (event: PointerEvent) => {
+      const target = event.target;
+      if (target instanceof Node && !actionsButtonRef.current?.contains(target) && !actionsPanelRef.current?.contains(target)) {
+        setActionsOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", outside, true);
+    return () => document.removeEventListener("pointerdown", outside, true);
+  }, [open, actionsOpen]);
   const rulerDragRef = useRef<{ mode: "move" | "rotate"; startAngle?: number; startPointerAngle?: number } | null>(
     null,
   );
@@ -588,6 +608,7 @@ export default function SketchPad({
     setNotebookError(null);
     setLoadingNotebook(false);
     setToolbarCollapsed(initialToolbarCollapsed);
+    setActionsOpen(false);
     setTool(initialTool);
     setColor(initialColor);
     setSize(initialSize);
@@ -721,7 +742,12 @@ export default function SketchPad({
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") requestClose();
+      if (e.key === "Escape" && !e.defaultPrevented) {
+        if (actionsOpen) {
+          e.preventDefault();
+          dismissActions();
+        } else requestClose();
+      }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
         if (e.shiftKey) handleRedo();
         else handleUndo();
@@ -731,7 +757,7 @@ export default function SketchPad({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, requestClose]);
+  }, [open, requestClose, actionsOpen, dismissActions]);
 
   const getPoint = (canvas: HTMLCanvasElement, e: React.PointerEvent): Point => {
     const rect = canvas.getBoundingClientRect();
@@ -1040,6 +1066,28 @@ export default function SketchPad({
   if (!open) return null;
 
   const canSave = !loadingNotebook && !notebookError && (hasChanges || hasStrokes || notebookHasContent(notebookRef.current));
+  const inkToolsAvailable = !loadingNotebook && !notebookError;
+  const pageActionsDisabled = saving || !inkToolsAvailable;
+  const menuAboveTopDock = inkToolsAvailable && !toolbarCollapsed && toolbarPlacement === "top";
+  const actionClass = "flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-35";
+  const actionsTrigger = (
+    <button
+      ref={actionsButtonRef}
+      type="button"
+      aria-label="Notepad menu"
+      aria-expanded={actionsOpen}
+      aria-controls={actionsOpen ? actionsId : undefined}
+      title="Notepad menu"
+      onClick={() => setActionsOpen((value) => !value)}
+      className={cn(
+        "pointer-events-auto grid h-12 w-12 shrink-0 place-items-center rounded-full border border-white/90 bg-white/85 text-slate-700 shadow-md backdrop-blur-[32px] transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500",
+        actionsOpen && "ring-2 ring-[#3676B4]/70",
+      )}
+      style={{ touchAction: "manipulation" }}
+    >
+      <Menu className="h-5 w-5" aria-hidden />
+    </button>
+  );
   const surface = (
     <div
       ref={rootRef}
@@ -1059,30 +1107,54 @@ export default function SketchPad({
       }}
       onContextMenu={(event) => event.preventDefault()}
     >
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-[55] flex items-start justify-between gap-2 px-[max(0.5rem,env(safe-area-inset-left,0px))] pt-[max(0.5rem,env(safe-area-inset-top,0px))] pr-[max(0.5rem,env(safe-area-inset-right,0px))]">
-        <nav aria-label="Notepad pages" className="pointer-events-auto flex items-center gap-0.5 rounded-full bg-white/80 p-1 shadow-sm ring-1 ring-black/5 backdrop-blur-xl">
-          <button type="button" onClick={() => changePage(pageIndex - 1)} disabled={pageIndex === 0 || saving || loadingNotebook} aria-label="Previous page" title="Previous page" className="grid h-10 w-10 place-items-center rounded-full hover:bg-black/5 disabled:opacity-30">
-            <ChevronLeft className="h-5 w-5" aria-hidden />
-          </button>
-          <span aria-live="polite" className="min-w-14 text-center text-xs font-medium tabular-nums">{pageIndex + 1} / {pageCount}</span>
-          <button type="button" onClick={() => changePage(pageIndex + 1)} disabled={pageIndex >= pageCount - 1 || saving || loadingNotebook} aria-label="Next page" title="Next page" className="grid h-10 w-10 place-items-center rounded-full hover:bg-black/5 disabled:opacity-30">
-            <ChevronRight className="h-5 w-5" aria-hidden />
-          </button>
-          <button type="button" onClick={addPage} disabled={pageCount >= MAX_NOTEBOOK_PAGES || saving || loadingNotebook || Boolean(notebookError)} aria-label="Add page" title="Add page" className="grid h-10 w-10 place-items-center rounded-full text-blue-600 hover:bg-blue-50 disabled:opacity-30">
-            <Plus className="h-5 w-5" aria-hidden />
-          </button>
-        </nav>
-        <div className="pointer-events-auto flex items-center gap-1 rounded-full bg-white/80 p-1 shadow-sm ring-1 ring-black/5 backdrop-blur-xl">
-          {onInsertTimestamp ? <button type="button" onClick={onInsertTimestamp} aria-label="Timestamp" title="Timestamp" className="grid h-10 w-10 place-items-center rounded-full hover:bg-black/5"><Clock className="h-4 w-4" aria-hidden /></button> : null}
-          <button type="button" onClick={() => void handleSave()} disabled={!canSave || saving} aria-label="Save notepad" title="Save notepad" className="grid h-10 w-10 place-items-center rounded-full text-blue-600 hover:bg-blue-50 disabled:opacity-35">
-            {saving ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> : <Save className="h-5 w-5" aria-hidden />}
-          </button>
-          <button type="button" onClick={requestClose} disabled={saving} aria-label={isInline ? "Back to typed journal" : "Close handwritten"} title={isInline ? "Back to typed journal" : "Close notepad"} className="grid h-10 w-10 place-items-center rounded-full hover:bg-black/5 disabled:opacity-35">
-            {isInline ? <Keyboard className="h-5 w-5" aria-hidden /> : <X className="h-5 w-5" aria-hidden />}
-          </button>
+      {!inkToolsAvailable ? (
+        <div className="pointer-events-none absolute bottom-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] left-[max(0.75rem,env(safe-area-inset-left,0px))] z-[55]">
+          {actionsTrigger}
         </div>
-      </div>
-      {journalPageHeader || journalTimestampStrip ? <div className="shrink-0 pt-16">{journalPageHeader}{journalTimestampStrip}</div> : null}
+      ) : null}
+      {actionsOpen ? (
+        <div
+          className={cn(
+            "pointer-events-none absolute inset-x-0 z-[60] flex px-3",
+            menuAboveTopDock ? "top-24 bottom-2 items-start" : "top-2 items-end",
+            !menuAboveTopDock && (inkToolsAvailable && !toolbarCollapsed ? "bottom-[calc(env(safe-area-inset-bottom,0px)+6rem)]" : "bottom-[calc(env(safe-area-inset-bottom,0px)+4.25rem)]"),
+          )}
+        >
+          <div
+            ref={actionsPanelRef}
+            id={actionsId}
+            role="region"
+            aria-label="Notepad actions"
+            className="pointer-events-auto max-h-full w-60 max-w-full overflow-y-auto rounded-2xl border border-white/90 bg-white/95 p-1.5 shadow-[0_12px_40px_rgba(0,0,0,0.16)] backdrop-blur-xl"
+            style={{ touchAction: "pan-y" }}
+          >
+            <div className="px-3 py-2 text-xs font-medium text-slate-500" aria-live="polite">Page {pageIndex + 1} of {pageCount}</div>
+            <button type="button" onClick={() => { changePage(pageIndex - 1); dismissActions(); }} disabled={pageIndex === 0 || pageActionsDisabled} className={actionClass}>
+              <ChevronLeft className="h-5 w-5" aria-hidden /> Previous page
+            </button>
+            <button type="button" onClick={() => { changePage(pageIndex + 1); dismissActions(); }} disabled={pageIndex >= pageCount - 1 || pageActionsDisabled} className={actionClass}>
+              <ChevronRight className="h-5 w-5" aria-hidden /> Next page
+            </button>
+            <button type="button" onClick={() => { addPage(); dismissActions(); }} disabled={pageCount >= MAX_NOTEBOOK_PAGES || pageActionsDisabled} className={cn(actionClass, "text-blue-600")}>
+              <Plus className="h-5 w-5" aria-hidden /> Add page
+            </button>
+            {onInsertTimestamp ? (
+              <button type="button" onClick={() => { onInsertTimestamp(); dismissActions(); }} disabled={saving} className={actionClass}>
+                <Clock className="h-5 w-5" aria-hidden /> Timestamp
+              </button>
+            ) : null}
+            <div className="my-1 border-t border-slate-200" />
+            <button type="button" onClick={() => void handleSave()} disabled={!canSave || saving} className={cn(actionClass, "font-medium text-blue-600")}>
+              {saving ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> : <Save className="h-5 w-5" aria-hidden />} Save notepad
+            </button>
+            <button type="button" onClick={requestClose} disabled={saving} aria-label={isInline ? "Back to typed journal" : "Close handwritten"} className={actionClass}>
+              {isInline ? <Keyboard className="h-5 w-5" aria-hidden /> : <X className="h-5 w-5" aria-hidden />}
+              {isInline ? "Back to typed journal" : "Exit notepad"}
+            </button>
+          </div>
+        </div>
+      ) : null}
+      {journalPageHeader || journalTimestampStrip ? <div className="shrink-0">{journalPageHeader}{journalTimestampStrip}</div> : null}
       {inlineTitle ? <span className="sr-only">{inlineTitle}</span> : null}
       <input ref={customColorRef} type="color" className="sr-only" value={color} onChange={(event) => handleColorChange(event.target.value)} aria-hidden tabIndex={-1} />
       <div
@@ -1142,6 +1214,7 @@ export default function SketchPad({
           placement={toolbarPlacement}
           tool={tool}
           quickPenTool={lastDrawToolRef.current}
+          notepadActions={actionsTrigger}
           color={color}
           size={size}
           penColors={penColors}
