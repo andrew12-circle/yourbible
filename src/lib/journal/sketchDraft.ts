@@ -111,3 +111,15 @@ export function clearSketchDraft(key: string) {
     /* noop */
   }
 }
+
+/** Never enumerate another account's drafts or automatically adopt old handwriting. */
+export function listSketchDraftKeys(userId: string): string[] {
+  const keys: string[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key?.startsWith(DRAFT_PREFIX + userId + ":")) keys.push(key.slice(DRAFT_PREFIX.length));
+    }
+  } catch { /* storage unavailable */ }
+  return keys;
+}
