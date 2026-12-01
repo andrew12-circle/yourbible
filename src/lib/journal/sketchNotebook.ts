@@ -1,5 +1,6 @@
 import type { InkDrawTool, InkPoint, InkStroke } from "@/lib/ink/types";
 import { isHandwritingRefinement } from "@/lib/ink/premiumHandwriting";
+import { isHandwritingAlignment } from "@/lib/ink/handwritingAlignment";
 import type { SketchDraftPaper } from "@/lib/journal/sketchDraft";
 
 /** A page keeps its original drawing dimensions so it can be fitted on another screen. */
@@ -73,7 +74,8 @@ export function validateSketchNotebook(value: unknown): SketchNotebookDocument |
     const normalizedStrokes: InkStroke[] = [];
     for (const candidateStroke of strokes) {
       if (!isRecord(candidateStroke)) return null;
-      const { tool, color, size, points, refinement } = candidateStroke;
+      const { tool, color, size, points, refinement, handwritingAlignment } = candidateStroke;
+      if (handwritingAlignment !== undefined && !isHandwritingAlignment(handwritingAlignment)) return null;
       if (refinement !== undefined && !isHandwritingRefinement(refinement)) return null;
       if (typeof tool !== "string" || !DRAW_TOOLS.has(tool as InkDrawTool)) return null;
       if (typeof color !== "string" || !/^#(?:[\da-f]{3}|[\da-f]{4}|[\da-f]{6}|[\da-f]{8})$/i.test(color)) return null;
@@ -89,7 +91,7 @@ export function validateSketchNotebook(value: unknown): SketchNotebookDocument |
           (point.tilt !== undefined && !boundedNumber(point.tilt, 0, 90))) return null;
         normalizedPoints.push({ x: point.x, y: point.y, p: point.p, ...(typeof point.tilt === "number" ? { tilt: point.tilt } : {}) });
       }
-      normalizedStrokes.push({ tool: tool as InkDrawTool, color, size, points: normalizedPoints, ...(isHandwritingRefinement(refinement) ? { refinement } : {}) });
+      normalizedStrokes.push({ tool: tool as InkDrawTool, color, size, points: normalizedPoints, ...(isHandwritingRefinement(refinement) ? { refinement } : {}), ...(isHandwritingAlignment(handwritingAlignment) ? { handwritingAlignment } : {}) });
     }
 
     pages.push({

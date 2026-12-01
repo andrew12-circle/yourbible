@@ -20,6 +20,7 @@ import { canvasBackground, drawPaper, drawStroke } from "@/lib/journal/sketchCan
 import { INK_TOOL_PRESETS, normalizeInkDrawTool } from "@/lib/ink/toolPresets";
 import type { HandwritingRefinement, InkDrawTool, InkStroke, InkTool } from "@/lib/ink/types";
 import { HANDWRITING_LEVELS, isRefinableTool, loadHandwritingRefinement, previewPredictedInk, saveHandwritingRefinement } from "@/lib/ink/premiumHandwriting";
+import { alignCompletedHandwriting } from "@/lib/ink/handwritingAlignment";
 import { cn } from "@/lib/utils";
 import { useSketchPadPersistence } from "@/hooks/useSketchPadCanvas";
 import { readNotebookPng, MAX_NOTEBOOK_PAGES, type SketchNotebookDocument, type SketchNotebookPage } from "@/lib/journal/sketchNotebook";
@@ -273,7 +274,7 @@ export default function SketchPad({
     clearPrediction();
     const stroke = activeStrokeRef.current;
     if (!stroke?.points.length) return false;
-    strokesRef.current.push({ ...stroke, tool: normalizeInkDrawTool(stroke.tool) });
+    strokesRef.current.push(alignCompletedHandwriting({ ...stroke, tool: normalizeInkDrawTool(stroke.tool) }, strokesRef.current));
     activeStrokeRef.current = null;
     if (activePointerIdRef.current !== null) {
       try { canvasRef.current?.releasePointerCapture(activePointerIdRef.current); } catch { /* already released */ }
@@ -975,7 +976,7 @@ export default function SketchPad({
     }
     activeStrokeRef.current = null;
     if (stroke && stroke.points.length > 0) {
-      strokesRef.current.push({ ...stroke, tool: normalizeInkDrawTool(stroke.tool) });
+      strokesRef.current.push(alignCompletedHandwriting({ ...stroke, tool: normalizeInkDrawTool(stroke.tool) }, strokesRef.current));
       setHasStrokes(true);
       notifyStrokeChange();
     }
@@ -1180,7 +1181,7 @@ export default function SketchPad({
             <div className="my-1 border-t border-slate-200" />
             <div className="px-2 py-2" role="group" aria-label="Smart Handwriting">
               <div className="text-sm font-medium">Smart Handwriting</div>
-              <p className="mt-0.5 text-xs text-slate-500">Refine new ink. Your original strokes stay saved.</p>
+              <p className="mt-0.5 text-xs text-slate-500">Smooth ink and gently align nearby letter shapes. Original strokes stay saved.</p>
               <div className="mt-2 grid grid-cols-2 gap-1">
                 {HANDWRITING_LEVELS.map((level) => (
                   <button key={level} type="button" aria-pressed={refinement === level}
@@ -1196,7 +1197,7 @@ export default function SketchPad({
                 onClick={() => {
                   const last = strokesRef.current.at(-1);
                   if (!last || savingRef.current || activeStrokeRef.current || !isRefinableTool(last.tool) || last.refinement === undefined) return;
-                  strokesRef.current = [...strokesRef.current.slice(0, -1), { ...last, refinement: "off" }];
+                  strokesRef.current = [...strokesRef.current.slice(0, -1), { ...last, refinement: "off", handwritingAlignment: undefined }];
                   redoStackRef.current = [];
                   setRedoCount(0);
                   notifyStrokeChange();

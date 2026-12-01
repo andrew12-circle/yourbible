@@ -25,12 +25,20 @@ export type InkPoint = {
   tilt?: number;
 };
 
+/** A small, reversible vertical correction applied only after the Pencil lifts. */
+export type HandwritingAlignment = {
+  anchorY: number;
+  scaleY: number;
+  offsetY: number;
+};
+
 export type InkStroke = {
   tool: InkDrawTool;
   color: string;
   size: number;
   points: InkPoint[];
   refinement?: HandwritingRefinement;
+  handwritingAlignment?: HandwritingAlignment;
 };
 
 /** Strokes stored in DB/localStorage — coordinates normalized 0..1. */
