@@ -10,6 +10,7 @@ import { moodMeta } from "./MoodPicker";
 import { formatTemp } from "@/lib/journal/context";
 import { coerceJournalEntryKind, ENTRY_KIND_META, type JournalEntryKind } from "@/lib/journal/entryKinds";
 import { entryDisplayPreview, entryDisplayTitle, isTextOnlyJournalEntry } from "@/lib/journal/entryDisplay";
+import { isJournalSketchAsset } from "@/lib/journal/sketchAsset";
 import { useJournalTitleBackfill } from "@/hooks/useJournalTitleBackfill";
 import SwipeableEntryRow from "./SwipeableEntryRow";
 import {
@@ -383,6 +384,11 @@ function EntryRow({
               }`}
             >
               {ENTRY_KIND_META[faithKind].label}
+            </span>
+          )}
+          {photoUrl && isJournalSketchAsset(photoUrl) && displayTitle !== "Notepad" && (
+            <span className={`mt-0.5 shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-semibold ${active ? "bg-primary-foreground/20 text-primary-foreground" : "bg-amber-100 text-amber-900"}`}>
+              Notepad
             </span>
           )}
         </div>

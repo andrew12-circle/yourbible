@@ -17,6 +17,12 @@ describe("entryDisplay", () => {
     expect(entryFallbackTitle(body)).toMatch(/^I should be in freak out mode/);
   });
 
+  it("labels saved handwriting as Notepad even when its preview URL is signed", () => {
+    expect(entryDisplayTitle({ photo_url: "https://storage.test/journal-photos/user/entry/sketch-page.png?token=abc" })).toBe("Notepad");
+    expect(entryDisplayTitle({ photo_url: "https://storage.test/user/entry/family.png?token=abc" })).toBe("Photo entry");
+    expect(entryDisplayTitle({ title: "Prayer notes", photo_url: "user/entry/sketch-page.png" })).toBe("Prayer notes");
+  });
+
   it("treats untitled prose entries as text-only", () => {
     const entry = {
       title: null,

@@ -1,6 +1,6 @@
 import type { JournalCaptionPreview } from "@/lib/journal/journalCaptionPreview";
 import { Ear, Loader2, Trash2, X } from "lucide-react";
-import { JournalSketchInline } from "@/components/journal/JournalSketchInline";
+import { JournalSketchInline, type JournalSketchPhoto } from "@/components/journal/JournalSketchInline";
 import InlineJournalChatTranscript from "@/components/journal/InlineJournalChatTranscript";
 import JournalLiveChatCollapsible from "@/components/journal/JournalLiveChatCollapsible";
 import { DictInterimPreview } from "@/components/journal/DictInterimPreview";
@@ -85,7 +85,7 @@ interface NewJournalEntryBodyEditorProps {
   bodyTextareaRef?: MutableRefObject<HTMLTextAreaElement | null>;
   onBodyFocus?: () => void;
   onBodyBlur?: () => void;
-  onOpenSketch: () => void;
+  onOpenSketch: (sketch?: JournalSketchPhoto) => void;
   onRemoveExistingPhoto: (photoId: string, storage_path: string) => void;
   onRemovePendingFile: (file: File) => void;
   showPhotoSuggestion?: boolean;
@@ -334,11 +334,11 @@ export function NewJournalEntryBodyEditor({
               key={`${f.name}-${i}`}
               className="group relative overflow-hidden rounded-xl border border-border/60 bg-white shadow-sm"
             >
-              <button type="button" onClick={onOpenSketch} className="block w-full">
+              <button type="button" onClick={() => onOpenSketch()} className="block w-full" aria-label="Open notepad">
                 <img
                   src={previewUrls.get(f)}
-                  alt="Handwritten journal note"
-                  className="w-full max-h-[min(72vh,640px)] object-contain bg-white"
+                  alt="Notepad page preview"
+                  className="w-full max-h-[min(72vh,640px)] object-contain bg-[#fff4b8]"
                 />
               </button>
               <button

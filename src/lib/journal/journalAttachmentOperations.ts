@@ -1,6 +1,7 @@
 import { withJournalEntryLock } from "./journalMutationLock";
 import { supabase } from "@/integrations/supabase/client";
 import { journalEntryWasDeleted } from "./journalDraftStorage";
+import { isJournalSketchAsset } from "./sketchAsset";
 
 export type JournalPhoto = { id: string; storage_path: string; url?: string };
 export type AttachmentOperation = {
@@ -64,7 +65,7 @@ export async function stageJournalPhoto(userId: string, entryId: string, file: F
   const extension = (file.name.split(".").pop() ?? "jpg").toLowerCase();
   const ext = /^(jpg|jpeg|png|webp|heic|gif)$/.test(extension) ? extension : "jpg";
   const operation: AttachmentOperation = { id, userId, entryId, attachmentId: id, kind: "upload", table: "journal_photos",
-    path: `${userId}/${entryId}/${id}.${ext}`, file, digest, createdAt: Date.now(), phase: "metadata" };
+    path: `${userId}/${entryId}/${isJournalSketchAsset(file.name) ? `sketch-${id}.png` : `${id}.${ext}`}`, file, digest, createdAt: Date.now(), phase: "metadata" };
   await remember(operation); // File and stable identities survive reload before any network side effect.
   return operation;
 }

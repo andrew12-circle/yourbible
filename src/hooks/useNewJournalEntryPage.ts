@@ -8,7 +8,8 @@ import { loadJournalDocumentRow, refreshJournalDocument } from "@/lib/journal/jo
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type SyntheticEvent } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import type { DictateButtonHandle } from "@/components/journal/DictateButton";
-import { partitionJournalPhotos } from "@/components/journal/JournalSketchInline";
+import { partitionJournalPhotos, type JournalSketchPhoto } from "@/components/journal/JournalSketchInline";
+import { useJournalNotepadSource } from "./useJournalNotepadSource";
 import { mergeDictatedText } from "@/hooks/useSpeechDictation";
 import { useDictationAutoFormat } from "@/hooks/useDictationAutoFormat";
 import { useAuth } from "@/contexts/AuthContext";
@@ -19,6 +20,7 @@ import { toast } from "@/hooks/use-toast";
 import { getSignedPhotoUrls } from "@/lib/journal/photos";
 import { shouldSuggestJournalPhotos } from "@/lib/journal/suggestPhotos";
 import { autosaveSketchPhoto, isJournalSketchAsset } from "@/lib/journal/sketchPhotos";
+import { refreshedSketchPreviewUrl } from "@/lib/journal/sketchAsset";
 import {
   transcribeEntrySketchPaths,
   upsertSketchAndTranscribe,
@@ -875,6 +877,7 @@ export function useNewJournalEntryPage() {
     partitionJournalPhotos(existingPhotos);
   const pendingSketches = pendingFiles.filter((f) => isJournalSketchAsset(f.name));
   const pendingAttachments = pendingFiles.filter((f) => !isJournalSketchAsset(f.name));
+  const { notepadSource, chooseNotepadSource } = useJournalNotepadSource(existingSketches, pendingSketches[0]);
   const hasJournalPhotos = existingAttachments.length > 0 || pendingAttachments.length > 0;
   const showPhotoSuggestion = useMemo(
     () =>
@@ -1170,7 +1173,7 @@ export function useNewJournalEntryPage() {
 
     const hasPendingSketchUpload = pendingFiles.some((file) => isJournalSketchAsset(file.name));
     if (pendingFiles.length && entryId) {
-      setBusyLabel("Uploading photos");
+      setBusyLabel(hasPendingSketchUpload ? "Saving notepad" : "Uploading photos");
       try {
         await attachJournalPhotos(user.id, entryId, pendingFiles);
         setPendingFiles((files) => files.filter((file) => !pendingFiles.includes(file)));
@@ -1187,7 +1190,7 @@ export function useNewJournalEntryPage() {
           );
           if (!tx.ok) {
             toast({
-              title: "Photos saved",
+              title: hasPendingSketchUpload ? "Notepad saved" : "Photos saved",
               description: tx.error,
               variant: "destructive",
             });
@@ -1337,7 +1340,9 @@ export function useNewJournalEntryPage() {
   const dismissPhotoSuggestion = useCallback(() => setPhotoSuggestionDismissed(true), []);
   const triggerAudio = useCallback(() => dictateRef.current?.toggle(), []);
   const triggerPrompts = useCallback(() => navigate("/journal/prompts"), [navigate]);
-  const triggerHandwritten = useCallback(() => setSketchOpen(true), []);
+  const triggerHandwritten = useCallback(async (sketch?: JournalSketchPhoto) => {
+    if (await chooseNotepadSource(sketch)) setSketchOpen(true);
+  }, [chooseNotepadSource]);
 
   const focusBodyEditor = useCallback(() => {
     composerLockScrollYRef.current = window.scrollY;
@@ -1650,8 +1655,8 @@ export function useNewJournalEntryPage() {
 
   const handleSketchAutosave = useCallback(
     async (file: File) => {
-      if (!editId || !user) return;
-      const r = await autosaveSketchPhoto(user.id, editId, file);
+      if (!editId || !user) throw new Error("Sign in and reopen this journal entry to save your notepad.");
+      const r = await autosaveSketchPhoto(user.id, editId, file, notepadSource?.storage_path || undefined);
       const urls = await getSignedPhotoUrls([r.storage_path]);
       setExistingPhotos((prev) => {
         const rest = prev.filter((p) => p.storage_path !== r.storage_path);
@@ -1660,23 +1665,24 @@ export function useNewJournalEntryPage() {
           {
             id: r.photo_id ?? `sketch-${editId}`,
             storage_path: r.storage_path,
-            url: urls[r.storage_path],
+            url: refreshedSketchPreviewUrl(urls[r.storage_path]),
           },
         ];
       });
       setPendingFiles((arr) => arr.filter((f) => !isJournalSketchAsset(f.name)));
     },
-    [editId, user],
+    [editId, user, notepadSource?.storage_path],
   );
 
   const handleSketchSave = useCallback(
     async (file: File) => {
+      if (editId && !user) throw new Error("Sign in to save this notepad.");
       if (editId && user) {
         toast({
           title: "Reading your handwritten note…",
           description: "AI is transcribing your handwriting.",
         });
-        const r = await upsertSketchAndTranscribe(user.id, editId, file);
+        const r = await upsertSketchAndTranscribe(user.id, editId, file, notepadSource?.storage_path || undefined);
         const urls = await getSignedPhotoUrls([r.storage_path]);
         setExistingPhotos((prev) => {
           const rest = prev.filter((p) => p.storage_path !== r.storage_path);
@@ -1685,7 +1691,7 @@ export function useNewJournalEntryPage() {
             {
               id: r.photo_id ?? `sketch-${editId}`,
               storage_path: r.storage_path,
-              url: urls[r.storage_path],
+              url: refreshedSketchPreviewUrl(urls[r.storage_path]),
             },
           ];
         });
@@ -1699,7 +1705,7 @@ export function useNewJournalEntryPage() {
           return;
         }
         if (r.skipped) {
-          toast({ title: "Handwritten note saved" });
+          toast({ title: "Notepad saved" });
           return;
         }
         await refreshJournalDocument(user.id, editId);
@@ -1715,16 +1721,21 @@ export function useNewJournalEntryPage() {
       }
       await savePendingSketchFile(file);
     },
-    [editId, user, savePendingSketchFile],
+    [editId, user, savePendingSketchFile, notepadSource?.storage_path],
   );
 
   const handleSketchUnsavedExit = useCallback(async (file: File) => {
+    if (editId) {
+      if (!user) throw new Error("Sign in to save this notepad.");
+      await handleSketchAutosave(file);
+      return;
+    }
     await savePendingSketchFile(file);
     toast({
-      title: "Handwritten note kept",
+      title: "Notepad kept",
       description: "Save your entry to attach it to your journal.",
     });
-  }, [savePendingSketchFile]);
+  }, [editId, user, handleSketchAutosave, savePendingSketchFile]);
 
   return {
     cloudAiAllowed,
@@ -1820,6 +1831,7 @@ export function useNewJournalEntryPage() {
     pendingSketches,
     pendingAttachments,
     sketchDraftKey,
+    notepadSource,
     save,
     sendToAi,
     stopAiReply,

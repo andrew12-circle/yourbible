@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadSketchDraft, saveSketchDraft, sketchDraftStorageKey } from "@/lib/journal/sketchDraft";
 import SketchPad from "./SketchPad";
+import { decodeNotebookPng } from "@/lib/journal/sketchNotebook";
 
 const canvasContext = {
   fillStyle: "",
@@ -52,7 +53,7 @@ function setPrefersDark(matches: boolean) {
 describe("SketchPad", () => {
   beforeEach(() => {
     setPrefersDark(false);
-    window.localStorage.removeItem("sketchpad:paper");
+    window.localStorage.clear();
     Object.assign(canvasContext, { fillStyle: "", strokeStyle: "" });
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(canvasContext);
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(rect);
@@ -73,7 +74,8 @@ describe("SketchPad", () => {
       this: HTMLCanvasElement,
       callback: BlobCallback,
     ) {
-      callback(new Blob(["png"], { type: "image/png" }));
+      const png = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADUlEQVR4nGP4/5/hPwAH/QL+ppTFtAAAAABJRU5ErkJggg=="), (character) => character.charCodeAt(0));
+      callback(new Blob([png], { type: "image/png" }));
     });
   });
 
@@ -83,10 +85,14 @@ describe("SketchPad", () => {
     vi.restoreAllMocks();
   });
 
-  it("opens with fountain pen selected by default", () => {
+  it("opens yellow paper with black fine tip at the second thickness", () => {
     render(<SketchPad open onClose={vi.fn()} onSave={vi.fn()} />);
+    expect(canvasContext.fillStyle).toBe("#fff9c4");
+    fireEvent.click(screen.getByRole("button", { name: "Show markup tools" }));
+    expect(screen.getByRole("button", { name: "Stroke size 4" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Color Black" })).toHaveAttribute("aria-pressed", "true");
 
-    expect(screen.getByRole("button", { name: "Pen" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Fine tip" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
@@ -125,50 +131,34 @@ describe("SketchPad", () => {
   it("shows docked markup toolbar with pen variants", () => {
     render(<SketchPad open onClose={vi.fn()} onSave={vi.fn()} />);
 
+    fireEvent.click(screen.getByRole("button", { name: "Show markup tools" }));
     const toolbar = screen.getByRole("toolbar", { name: "Handwritten markup tools" });
     expect(toolbar).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Pen" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Minimize tools" })).toBeInTheDocument();
-    expect(screen.getByText("Closing without saving discards the handwritten note").closest("footer")).toHaveClass("hidden");
+    expect(screen.getByRole("dialog").querySelector("footer")).toBeNull();
+    expect(screen.getByRole("dialog").querySelector("header")).toBeNull();
   });
 
   it("minimizes to a circular chip showing the active pen", () => {
     render(<SketchPad open onClose={vi.fn()} onSave={vi.fn()} />);
 
+    fireEvent.click(screen.getByRole("button", { name: "Show markup tools" }));
     fireEvent.click(screen.getByRole("button", { name: "Minimize tools" }));
 
     expect(screen.queryByRole("toolbar", { name: "Handwritten markup tools" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Show markup tools" })).toBeInTheDocument();
   });
 
-  it("uses dark paper and night-safe ink when the device is in night mode", () => {
+  it("keeps yellow paper and black ink when the device is in night mode", () => {
     setPrefersDark(true);
-
     render(<SketchPad open onClose={vi.fn()} onSave={vi.fn()} />);
-
-    expect(canvasContext.fillStyle).toBe("#05070a");
-    expect(screen.getByRole("button", { name: "Color White" })).toHaveStyle({
-      background: "#ffffff",
-    });
-
-    const canvas = screen.getByRole("dialog", { name: "Handwritten" }).querySelector("canvas");
-    expect(canvas).toBeInstanceOf(HTMLCanvasElement);
-
-    const pointerDown = new Event("pointerdown", { bubbles: true, cancelable: true });
-    Object.assign(pointerDown, {
-      clientX: 12,
-      clientY: 18,
-      pointerId: 1,
-      pointerType: "pen",
-      pressure: 0.6,
-    });
-
-    canvas.dispatchEvent(pointerDown);
-
-    expect(canvasContext.fillStyle).toBe("#f8fafc");
+    expect(screen.getByRole("dialog")).toHaveStyle({ background: "#fff9c4" });
+    fireEvent.click(screen.getByRole("button", { name: "Show markup tools" }));
+    expect(screen.getByRole("button", { name: "Color Black" })).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("opens inline artifact journal with fine tip pen and stroke size 6 by default", () => {
+  it("opens inline artifact journal with fine tip pen and stroke size 4 by default", () => {
     render(
       <SketchPad open layout="inline" fullBleed onClose={vi.fn()} onSave={vi.fn()} />,
     );
@@ -196,7 +186,7 @@ describe("SketchPad", () => {
     );
 
     const showTools = screen.getByRole("button", { name: "Show markup tools" });
-    expect(showTools.parentElement).toHaveClass("bottom-2");
+    expect(showTools.parentElement?.className).toContain("safe-area-inset-bottom");
     expect(screen.queryByRole("toolbar", { name: "Handwritten markup tools" })).not.toBeInTheDocument();
 
     fireEvent.click(showTools);
@@ -205,7 +195,7 @@ describe("SketchPad", () => {
       "aria-pressed",
       "true",
     );
-    expect(screen.getByRole("button", { name: "Custom color" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Color Black" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
@@ -225,7 +215,7 @@ describe("SketchPad", () => {
       pointerId: 9,
       pointerType: "touch",
     });
-    canvas!.dispatchEvent(palmTouch);
+    act(() => { canvas!.dispatchEvent(palmTouch); });
 
     expect(palmTouch.defaultPrevented).toBe(true);
   });
@@ -245,7 +235,7 @@ describe("SketchPad", () => {
       pressure: 0.6,
     });
 
-    canvas.dispatchEvent(pointerDown);
+    act(() => { canvas.dispatchEvent(pointerDown); });
 
     expect(pointerDown.defaultPrevented).toBe(true);
   });
@@ -262,7 +252,7 @@ describe("SketchPad", () => {
     render(<SketchPad open draftKey="pad-test" onClose={vi.fn()} onSave={vi.fn()} />);
     expect(canvasContext.fillStyle).toBe("#fff9c4");
 
-    window.dispatchEvent(new Event("resize"));
+    act(() => { window.dispatchEvent(new Event("resize")); });
     expect(canvasContext.fillStyle).toBe("#fff9c4");
   });
 
@@ -283,11 +273,11 @@ describe("SketchPad", () => {
       pointerType: "pen",
       pressure: 0.5,
     });
-    canvas.dispatchEvent(pointerDown);
+    act(() => { canvas.dispatchEvent(pointerDown); });
 
     const pointerUp = new Event("pointerup", { bubbles: true, cancelable: true });
     Object.assign(pointerUp, { pointerId: 2, pointerType: "pen" });
-    canvas.dispatchEvent(pointerUp);
+    act(() => { canvas.dispatchEvent(pointerUp); });
 
     fireEvent.click(screen.getByRole("button", { name: "Close handwritten" }));
 
@@ -321,10 +311,10 @@ describe("SketchPad", () => {
       pointerType: "pen",
       pressure: 0.5,
     });
-    canvas.dispatchEvent(pointerDown);
+    act(() => { canvas.dispatchEvent(pointerDown); });
     const pointerUp = new Event("pointerup", { bubbles: true, cancelable: true });
     Object.assign(pointerUp, { pointerId: 3, pointerType: "pen" });
-    canvas.dispatchEvent(pointerUp);
+    act(() => { canvas.dispatchEvent(pointerUp); });
 
     fireEvent.click(screen.getByRole("button", { name: "Close handwritten" }));
 
@@ -333,4 +323,172 @@ describe("SketchPad", () => {
     });
     window.localStorage.removeItem(sketchDraftStorageKey("pad-exit"));
   });
+  function writeStroke(x: number, y: number) {
+    const canvas = screen.getByLabelText("Notepad writing surface");
+    act(() => {
+      const down = new Event("pointerdown", { bubbles: true, cancelable: true });
+      Object.assign(down, { clientX: x, clientY: y, pointerId: 1, pointerType: "pen", pressure: 0.5 });
+      canvas.dispatchEvent(down);
+      const up = new Event("pointerup", { bubbles: true, cancelable: true });
+      Object.assign(up, { pointerId: 1, pointerType: "pen" });
+      canvas.dispatchEvent(up);
+    });
+  }
+
+  it("switches between pen and eraser without changing the chosen pen size or color", () => {
+    render(<SketchPad open onClose={vi.fn()} onSave={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Show markup tools" }));
+    fireEvent.click(screen.getByRole("button", { name: "Stroke size 4" }));
+    fireEvent.click(screen.getByRole("button", { name: "Color Blue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Minimize tools" }));
+    fireEvent.click(screen.getByRole("button", { name: "Eraser" }));
+    expect(screen.getByRole("button", { name: "Eraser" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Use pen" }));
+    expect(screen.queryByRole("toolbar", { name: "Handwritten markup tools" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show markup tools" }));
+    expect(screen.getByRole("button", { name: "Stroke size 6" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Color Blue" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("keeps pages separate through navigation and exports all editable pages from a blank last page", async () => {
+    const onSave = vi.fn();
+    render(<SketchPad open onClose={vi.fn()} onSave={onSave} draftKey="multipage" />);
+    writeStroke(100, 120);
+    fireEvent.click(screen.getByRole("button", { name: "Add page" }));
+    writeStroke(250, 300);
+    fireEvent.click(screen.getByRole("button", { name: "Previous page" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show markup tools" }));
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add page" }));
+    expect(screen.getByText("3 / 3")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Save notepad" }));
+    await vi.waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+    const notebook = await decodeNotebookPng(onSave.mock.calls[0][0]);
+    expect(notebook?.pages).toHaveLength(3);
+    expect(notebook?.pages[0].strokes).toHaveLength(0);
+    expect(notebook?.pages[1].strokes[0].points[0]).toMatchObject({ x: 250, y: 300 });
+    expect(notebook?.pages[2].strokes).toHaveLength(0);
+    expect(notebook?.activePageId).toBe(notebook?.pages[2].id);
+  });
+
+  it("reopens all pages from the saved file without relying on a local draft", async () => {
+    const onSave = vi.fn();
+    const first = render(<SketchPad open onClose={vi.fn()} onSave={onSave} />);
+    writeStroke(100, 120);
+    fireEvent.click(screen.getByRole("button", { name: "Add page" }));
+    writeStroke(250, 300);
+    fireEvent.click(screen.getByRole("button", { name: "Save notepad" }));
+    await vi.waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+    const file = onSave.mock.calls[0][0] as File;
+    first.unmount();
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: true, blob: async () => file } as Response);
+    render(<SketchPad open onClose={vi.fn()} onSave={vi.fn()} backgroundImageUrl="https://example.test/sketch-saved.png" />);
+    await vi.waitFor(() => expect(screen.queryByText("Opening notepad…")).not.toBeInTheDocument());
+    expect(screen.getByText("2 / 2")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Previous page" }));
+    expect(screen.getByText("1 / 2")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save notepad" })).toBeEnabled();
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("does not resurrect erased ink after closing and reopening a draft", async () => {
+    const first = render(<SketchPad open onClose={vi.fn()} onSave={vi.fn()} draftKey="empty-after-undo" />);
+    writeStroke(100, 120);
+    fireEvent.click(screen.getByRole("button", { name: "Show markup tools" }));
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close handwritten" }));
+    await vi.waitFor(() => expect(loadSketchDraft("empty-after-undo")?.notebook?.pages[0].strokes).toHaveLength(0));
+    first.unmount();
+    render(<SketchPad open onClose={vi.fn()} onSave={vi.fn()} draftKey="empty-after-undo" />);
+    fireEvent.click(screen.getByRole("button", { name: "Show markup tools" }));
+    expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
+  });
+
+  it("keeps the saved notebook protected when loading fails", async () => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Notepad unavailable"));
+    render(<SketchPad open onClose={vi.fn()} onSave={vi.fn()} backgroundImageUrl="https://example.test/sketch-saved.png" />);
+    await vi.waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Notepad unavailable"));
+    writeStroke(100, 120);
+    expect(screen.getByRole("button", { name: "Save notepad" })).toBeDisabled();
+  });
+
+  it("fills the viewport outside parent panel padding and keeps controls floating", () => {
+    render(<div style={{ padding: 24, transform: "translateX(0)" }}><SketchPad open onClose={vi.fn()} onSave={vi.fn()} /></div>);
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.parentElement).toBe(document.body);
+    expect(dialog).toHaveStyle({ height: "100dvh", background: "#fff9c4" });
+    expect(dialog.querySelector("header")).toBeNull();
+    expect(dialog.querySelector("footer")).toBeNull();
+  });
+
+  it("saves a final stroke immediately and clears only the acknowledged saved-entry draft", async () => {
+    const onSave = vi.fn();
+    render(<SketchPad open clearDraftOnSave draftKey="save-now" onClose={vi.fn()} onSave={onSave} />);
+    writeStroke(111, 222);
+    fireEvent.click(screen.getByRole("button", { name: "Save notepad" }));
+    await vi.waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+    const saved = await decodeNotebookPng(onSave.mock.calls[0][0]);
+    expect(saved?.pages[0].strokes[0].points[0]).toMatchObject({ x: 111, y: 222 });
+    await vi.waitFor(() => expect(loadSketchDraft("save-now")).toBeNull());
+  });
+
+  it("freezes writing and page changes while Close attaches the complete notebook", async () => {
+    let complete: () => void = () => {};
+    const onUnsavedExit = vi.fn(() => new Promise<void>((resolve) => { complete = resolve; }));
+    const onClose = vi.fn();
+    render(<SketchPad open draftKey="closing" onClose={onClose} onSave={vi.fn()} onUnsavedExit={onUnsavedExit} />);
+    writeStroke(100, 120);
+    fireEvent.click(screen.getByRole("button", { name: "Close handwritten" }));
+    await vi.waitFor(() => expect(onUnsavedExit).toHaveBeenCalledOnce());
+    writeStroke(500, 400);
+    expect(screen.getByRole("button", { name: "Add page" })).toBeDisabled();
+    expect(onClose).not.toHaveBeenCalled();
+    await act(async () => { complete(); });
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(loadSketchDraft("closing")?.notebook?.pages[0].strokes).toHaveLength(1);
+  });
+
+  it("recovers unsaved ink and attaches it on Close without needing another stroke", async () => {
+    saveSketchDraft("recovered", {
+      strokes: [{ tool: "fineline", color: "#000000", size: 4, points: [{ x: 100, y: 120, p: 0.5 }] }],
+      paper: "legal", color: "#000000", size: 4, tool: "fineline",
+    });
+    const onUnsavedExit = vi.fn();
+    render(<SketchPad open draftKey="recovered" onClose={vi.fn()} onSave={vi.fn()} onUnsavedExit={onUnsavedExit} />);
+    fireEvent.click(screen.getByRole("button", { name: "Close handwritten" }));
+    await vi.waitFor(() => expect(onUnsavedExit).toHaveBeenCalledOnce());
+    expect((await decodeNotebookPng(onUnsavedExit.mock.calls[0][0]))?.pages[0].strokes).toHaveLength(1);
+  });
+
+  it("preserves logical page size through repeated portrait and landscape changes", async () => {
+    const onSave = vi.fn();
+    render(<SketchPad open onClose={vi.fn()} onSave={onSave} />);
+    writeStroke(100, 120);
+    for (let index = 0; index < 3; index++) {
+      vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockReturnValue({ ...rect, width: 500, height: 800 });
+      act(() => window.dispatchEvent(new Event("resize")));
+      vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockReturnValue(rect);
+      act(() => window.dispatchEvent(new Event("resize")));
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Save notepad" }));
+    await vi.waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+    const page = (await decodeNotebookPng(onSave.mock.calls[0][0]))?.pages[0];
+    expect(page).toMatchObject({ width: 800, height: 500 });
+    expect(page?.strokes[0].points[0]).toMatchObject({ x: 100, y: 120 });
+  });
+
+  it("does not reload an active notebook when autosave refreshes its preview URL", async () => {
+    const onSave = vi.fn();
+    const fetchMock = vi.spyOn(globalThis, "fetch");
+    const view = render(<SketchPad open draftKey="frozen" onClose={vi.fn()} onSave={onSave} />);
+    writeStroke(100, 120);
+    view.rerender(<SketchPad open draftKey="frozen" backgroundImageUrl="https://example.test/sketch-refresh.png?v=2" onClose={vi.fn()} onSave={onSave} />);
+    writeStroke(150, 170);
+    fireEvent.click(screen.getByRole("button", { name: "Save notepad" }));
+    await vi.waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+    expect((await decodeNotebookPng(onSave.mock.calls[0][0]))?.pages[0].strokes).toHaveLength(2);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
 });

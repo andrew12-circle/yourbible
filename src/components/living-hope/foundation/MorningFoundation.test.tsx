@@ -77,7 +77,7 @@ describe("connected morning foundation", () => {
     }
     render(<Harness initialMemory><Assignment /></Harness>);
     fireEvent.click(screen.getByRole("button", { name: "Add without replacing my assignment" }));
-    const field = screen.getByLabelText("The one thing — if only one thing gets done");
+    const field = screen.getByLabelText("The one thing");
     expect(field).toHaveValue("Keep my existing priority\nPut my phone away at dinner");
     expect(screen.getByRole("button", { name: "Included in today's assignment" })).toBeDisabled();
   });

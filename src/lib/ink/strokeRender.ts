@@ -1,4 +1,5 @@
 import { drawFountainStroke } from "@/lib/ink/fountainStroke";
+import { isHandwritingCorner, smoothHandwritingPoints } from "@/lib/ink/handwritingSmoothing";
 import { INK_TOOL_PRESETS, normalizeInkDrawTool } from "@/lib/ink/toolPresets";
 import type { InkPoint, InkStroke } from "@/lib/ink/types";
 
@@ -24,10 +25,20 @@ export function strokeWidth(stroke: InkStroke, pressure: number): number {
 export function drawStroke(
   ctx: CanvasRenderingContext2D,
   stroke: InkStroke,
-  opts?: { penOpacity?: number; colorForStroke?: (hex: string) => string },
+  opts?: {
+    penOpacity?: number;
+    colorForStroke?: (hex: string) => string;
+    /** Journal-only cleanup; stored points and reader ink remain unchanged. */
+    smoothHandwriting?: boolean;
+  },
 ) {
   const tool = normalizeInkDrawTool(stroke.tool);
-  const normalized: InkStroke = { ...stroke, tool };
+  const smoothHandwriting = opts?.smoothHandwriting && tool !== "eraser" && tool !== "highlighter";
+  const normalized: InkStroke = {
+    ...stroke,
+    tool,
+    points: smoothHandwriting ? smoothHandwritingPoints(stroke.points) : stroke.points,
+  };
   const preset = INK_TOOL_PRESETS[tool];
   const pts = normalized.points;
   if (pts.length === 0) return;
@@ -69,6 +80,12 @@ export function drawStroke(
     return;
   }
 
+  if (smoothHandwriting) {
+    drawContinuousHandwritingStroke(ctx, normalized);
+    ctx.globalCompositeOperation = "source-over";
+    return;
+  }
+
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1];
     const b = pts[i];
@@ -92,6 +109,44 @@ export function drawStroke(
   ctx.stroke();
 
   ctx.globalCompositeOperation = "source-over";
+}
+
+/**
+ * Each segment begins where the previous one ended. The older sketch renderer
+ * restarted at each raw sample, leaving half-sample gaps in quick pen strokes.
+ * Midpoint curves soften joins without changing the first/last tip position.
+ */
+function drawContinuousHandwritingStroke(ctx: CanvasRenderingContext2D, stroke: InkStroke) {
+  const points = stroke.points;
+  const first = points[0];
+  let startX = first.x;
+  let startY = first.y;
+
+  for (let index = 0; index < points.length - 1; index++) {
+    const point = points[index];
+    const next = points[index + 1];
+    const endX = (point.x + next.x) / 2;
+    const endY = (point.y + next.y) / 2;
+    ctx.lineWidth = strokeWidth(stroke, point.p);
+    ctx.beginPath();
+    ctx.moveTo(startX, startY);
+    if (index > 0 && isHandwritingCorner(points[index - 1], point, next)) {
+      ctx.lineTo(point.x, point.y);
+      ctx.lineTo(endX, endY);
+    } else {
+      ctx.quadraticCurveTo(point.x, point.y, endX, endY);
+    }
+    ctx.stroke();
+    startX = endX;
+    startY = endY;
+  }
+
+  const last = points[points.length - 1];
+  ctx.lineWidth = strokeWidth(stroke, last.p);
+  ctx.beginPath();
+  ctx.moveTo(startX, startY);
+  ctx.lineTo(last.x, last.y);
+  ctx.stroke();
 }
 
 function hexWithAlpha(hex: string, alpha: number): string {

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Clock, Keyboard, Loader2, Plus, Save, Trash2, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { useHandwrittenPreferredJournal, useIsTablet, useIsTabletPortrait } from "@/hooks/use-reader-layout";
+import { ChevronLeft, ChevronRight, Clock, Keyboard, Loader2, Plus, Save, X } from "lucide-react";
+import { createPortal } from "react-dom";
+import { useHandwrittenPreferredJournal, useIsTabletPortrait } from "@/hooks/use-reader-layout";
 import { useLockPageZoom } from "@/hooks/useLockPageZoom";
 import SketchInkToolbar, { type SketchPaper } from "@/components/journal/sketch/SketchInkToolbar";
 import SketchRulerOverlay from "@/components/journal/sketch/SketchRulerOverlay";
@@ -14,30 +14,19 @@ import {
   normalizeInkPressure,
   projectPointOntoRuler,
 } from "@/lib/ink/strokeRender";
-import { getSketchPenColors, mappedSketchColorForMode } from "@/lib/journal/sketchInkColors";
+import { getSketchPenColors } from "@/lib/journal/sketchInkColors";
 import { rulerSpanLength } from "@/lib/journal/sketchRuler";
 import { canvasBackground, drawPaper, drawStroke } from "@/lib/journal/sketchCanvasDraw";
 import { INK_TOOL_PRESETS, normalizeInkDrawTool } from "@/lib/ink/toolPresets";
 import type { InkDrawTool, InkStroke, InkTool } from "@/lib/ink/types";
 import { cn } from "@/lib/utils";
 import { useSketchPadPersistence } from "@/hooks/useSketchPadCanvas";
+import { readNotebookPng, MAX_NOTEBOOK_PAGES, type SketchNotebookDocument, type SketchNotebookPage } from "@/lib/journal/sketchNotebook";
+import { SketchInkCache } from "@/lib/journal/sketchInkCache";
+import { createNotebookPage, exportNotebookFile, loadNotebookImage, notebookBlobDataUrl, notebookHasContent } from "@/lib/journal/sketchNotebookCanvas";
 
-/**
- * Day One–style sketch surface.
- *
- * Works with finger, mouse, and Apple Pencil (via Pointer Events). When the
- * pointer reports `pen` with pressure data, stroke width is modulated by
- * pressure so it feels closer to a real pencil. Strokes are kept in memory as
- * vector points so undo/redo and clear are non-destructive — on Save we
- * rasterize to a PNG `File` that flows through the existing journal_photos
- * pipeline (same as a regular photo attachment).
- *
- * We intentionally avoid persisting individual strokes; v1 ships a flat PNG.
- * Treat that PNG as the canonical record. Strokes only live for the duration
- * of the sketching session.
- */
-
-const DEFAULT_PAPER: SketchPaper = "ruled";
+/** Edge-to-edge, editable notebook with a standard PNG cover for journal previews. */
+const DEFAULT_PAPER: SketchPaper = "legal";
 
 interface Point {
   x: number;
@@ -48,13 +37,11 @@ interface Point {
 
 type Stroke = InkStroke;
 
-const PEN_SIZES = [2, 4, 6, 10, 16];
-/** Default ink for artifact journal handwritten (fine tip, black, size 6). */
+/** A fresh notepad always starts with the second black fine-tip thickness. */
 const JOURNAL_HANDWRITE_TOOL: InkDrawTool = "fineline";
 const JOURNAL_HANDWRITE_COLOR = "#000000";
-const JOURNAL_HANDWRITE_SIZE = 6;
+const JOURNAL_HANDWRITE_SIZE = 4;
 
-const NIGHT_MODE_QUERY = "(prefers-color-scheme: dark)";
 
 export interface SketchPadProps {
   open: boolean;
@@ -101,10 +88,6 @@ export interface SketchPadProps {
   onInsertTimestamp?: () => void;
 }
 
-function prefersNightMode() {
-  return typeof window !== "undefined" && window.matchMedia?.(NIGHT_MODE_QUERY).matches === true;
-}
-
 const MIN_VIEW_SCALE = 1;
 const MAX_VIEW_SCALE = 3;
 
@@ -119,15 +102,14 @@ export default function SketchPad({
   layout = "modal",
   inlineTitle,
   fullBleed = false,
-  clearDraftOnSave = true,
+  clearDraftOnSave = false,
   defaultTool,
   defaultColor,
   defaultSize,
   defaultToolbarCollapsed,
-  toolbarPlacement = "top",
+  toolbarPlacement = "bottom",
   backgroundImageUrl = null,
-  showNewPage = false,
-  onNewPage,
+
   journalPageHeader = null,
   journalTimestampStrip = null,
   onInsertTimestamp,
@@ -135,24 +117,23 @@ export default function SketchPad({
   const isInline = layout === "inline";
   const journalHandwriteChrome = isInline && fullBleed;
   const tabletPortrait = useIsTabletPortrait();
-  const tablet = useIsTablet();
   const preferHandwritten = useHandwrittenPreferredJournal();
   /** iPad/tablet inline journal: reject palm immediately, not only after first pen stroke. */
   const strictPalmRejection = journalHandwriteChrome || (isInline && preferHandwritten);
   const disableViewZoom = preferHandwritten;
-  const edgeToEdgePaper = Boolean(isInline && fullBleed) || tablet;
-  const initialTool = defaultTool ?? (journalHandwriteChrome ? JOURNAL_HANDWRITE_TOOL : "fountain");
-  const initialColor = defaultColor ?? (journalHandwriteChrome ? JOURNAL_HANDWRITE_COLOR : getSketchPenColors(prefersNightMode())[0].value);
-  const initialSize = defaultSize ?? (journalHandwriteChrome ? JOURNAL_HANDWRITE_SIZE : PEN_SIZES[1]);
-  const initialToolbarCollapsed = defaultToolbarCollapsed ?? journalHandwriteChrome;
-  const toolbarFloatsOverPaper = journalHandwriteChrome || toolbarPlacement === "bottom";
-  useLockPageZoom(open && disableViewZoom);
+  const initialTool = defaultTool ?? JOURNAL_HANDWRITE_TOOL;
+  const initialColor = defaultColor ?? JOURNAL_HANDWRITE_COLOR;
+  const initialSize = defaultSize ?? JOURNAL_HANDWRITE_SIZE;
+  const initialToolbarCollapsed = defaultToolbarCollapsed ?? true;
+  useLockPageZoom(open && (!isInline || disableViewZoom));
   const rootRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const transformRef = useRef<HTMLDivElement | null>(null);
   /** Offscreen layer that holds only strokes; eraser composites here so paper stays intact. */
   const strokeLayerRef = useRef<HTMLCanvasElement | null>(null);
+  const settledInkRef = useRef<SketchInkCache | null>(null);
+  if (!settledInkRef.current) settledInkRef.current = new SketchInkCache();
 
   const strokesRef = useRef<Stroke[]>([]);
   const redoStackRef = useRef<Stroke[]>([]);
@@ -167,7 +148,10 @@ export default function SketchPad({
   const sizeRef = useRef<{ w: number; h: number }>({ w: 0, h: 0 });
 
   const [tool, setTool] = useState<InkTool>(() => initialTool);
-  const lastDrawToolRef = useRef<InkDrawTool>(initialTool);
+  const lastDrawToolRef = useRef<InkDrawTool>(initialTool === "eraser" ? JOURNAL_HANDWRITE_TOOL : initialTool);
+  const toolPreferencesRef = useRef<Partial<Record<InkDrawTool, { color: string; size: number }>>>({
+    [initialTool]: { color: initialColor, size: initialSize },
+  });
   const customColorRef = useRef<HTMLInputElement | null>(null);
   const [rulerVisible, setRulerVisible] = useState(false);
   const [rulerCenter, setRulerCenter] = useState({ x: 200, y: 200 });
@@ -179,8 +163,8 @@ export default function SketchPad({
     null,
   );
   const lassoPointsRef = useRef<Point[]>([]);
-  const [isNightMode, setIsNightMode] = useState(prefersNightMode);
-  const isNightModeRef = useRef(isNightMode);
+  // The chosen yellow paper and black ink stay legible in either device theme.
+  const isNightMode = false;
   const [color, setColor] = useState<string>(() => initialColor);
   const [size, setSize] = useState<number>(() => initialSize);
   /**
@@ -198,6 +182,18 @@ export default function SketchPad({
   const [hasStrokes, setHasStrokes] = useState(false);
   const [redoCount, setRedoCount] = useState(0);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const [loadingNotebook, setLoadingNotebook] = useState(false);
+  const [notebookError, setNotebookError] = useState<string | null>(null);
+  const dirtyRef = useRef(false);
+  const [hasChanges, setHasChanges] = useState(false);
+  const [pageIndex, setPageIndex] = useState(0);
+  const [pageCount, setPageCount] = useState(1);
+  const pageIndexRef = useRef(0);
+  const notebookRef = useRef<SketchNotebookDocument>({ version: 1, pages: [createNotebookPage()] });
+  const pageScaleRef = useRef(1);
+  const backgroundLoadRef = useRef(0);
+  const paperRef = useRef<SketchPaper>(DEFAULT_PAPER);
   const [viewScale, setViewScale] = useState(1);
   const [viewPan, setViewPan] = useState({ x: 0, y: 0 });
   const viewScaleRef = useRef(1);
@@ -230,21 +226,57 @@ export default function SketchPad({
   }, [open, disableViewZoom]);
 
   useEffect(() => {
-    isNightModeRef.current = isNightMode;
-  }, [isNightMode]);
+    if (!open || isInline) return;
+    const previousOverflow = document.body.style.overflow;
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    document.body.style.overflow = "hidden";
+    rootRef.current?.focus();
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      previouslyFocused?.focus?.();
+    };
+  }, [isInline, open]);
 
-  useEffect(() => {
-    if (typeof window === "undefined" || !window.matchMedia) return;
-    const media = window.matchMedia(NIGHT_MODE_QUERY);
-    const syncNightMode = () => setIsNightMode(media.matches);
-    syncNightMode();
-    media.addEventListener?.("change", syncNightMode);
-    return () => media.removeEventListener?.("change", syncNightMode);
+  const finishActiveStroke = useCallback(() => {
+    const stroke = activeStrokeRef.current;
+    if (!stroke?.points.length) return false;
+    strokesRef.current.push({ ...stroke, tool: normalizeInkDrawTool(stroke.tool) });
+    activeStrokeRef.current = null;
+    if (activePointerIdRef.current !== null) {
+      try { canvasRef.current?.releasePointerCapture(activePointerIdRef.current); } catch { /* already released */ }
+    }
+    activePointerIdRef.current = null;
+    activePointerTypeRef.current = null;
+    setHasStrokes(true);
+    return true;
   }, []);
 
-  useEffect(() => {
-    setColor((current) => mappedSketchColorForMode(current, isNightMode));
-  }, [isNightMode]);
+  const snapshotNotebook = useCallback((): SketchNotebookDocument => {
+    const notebook = notebookRef.current;
+    const index = pageIndexRef.current;
+    const current = notebook.pages[index];
+    const strokes = activeStrokeRef.current ? [...strokesRef.current, activeStrokeRef.current] : strokesRef.current;
+    // Passive rotation must never enlarge the logical page and progressively
+    // shrink the writing. Only actual ink beyond the old bounds can extend it.
+    let width = current.width;
+    let height = current.height;
+    for (const stroke of strokes) {
+      for (const point of stroke.points) {
+        width = Math.max(width, point.x + stroke.size);
+        height = Math.max(height, point.y + stroke.size);
+      }
+    }
+    const page: SketchNotebookPage = {
+      ...current,
+      paper: paperRef.current,
+      width,
+      height,
+      strokes,
+    };
+    notebook.pages[index] = page;
+    notebook.activePageId = page.id;
+    return structuredClone(notebook);
+  }, []);
 
   const redraw = useCallback(() => {
     const canvas = canvasRef.current;
@@ -260,10 +292,6 @@ export default function SketchPad({
     ctx.fillStyle = canvasBackground(paper, isNightMode);
     ctx.fillRect(0, 0, w, h);
     drawPaper(ctx, paper, w, h, isNightMode);
-    const bg = backgroundImageRef.current;
-    if (bg?.complete && bg.naturalWidth > 0) {
-      ctx.drawImage(bg, 0, 0, w, h);
-    }
     ctx.restore();
 
     // 2. Re-render the strokes on the offscreen layer so the eraser only
@@ -272,13 +300,25 @@ export default function SketchPad({
     if (!layer) return;
     const lctx = layer.getContext("2d");
     if (!lctx) return;
+    const pageScale = pageScaleRef.current;
+    const bg = backgroundImageRef.current;
+    const currentPage = notebookRef.current.pages[pageIndexRef.current];
+    const settled = settledInkRef.current?.render({
+      pageId: currentPage.id,
+      pixelWidth: layer.width,
+      pixelHeight: layer.height,
+      coordinateScale: dpr * pageScale,
+      strokes: strokesRef.current,
+      isNightMode,
+      background: bg,
+      pageWidth: currentPage.width,
+      pageHeight: currentPage.height,
+    });
     lctx.save();
     lctx.setTransform(1, 0, 0, 1, 0, 0);
     lctx.clearRect(0, 0, layer.width, layer.height);
-    lctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    for (const stroke of strokesRef.current) {
-      drawStroke(lctx, stroke, isNightMode);
-    }
+    if (settled) lctx.drawImage(settled, 0, 0);
+    lctx.setTransform(dpr * pageScale, 0, 0, dpr * pageScale, 0, 0);
     if (activeStrokeRef.current) {
       drawStroke(lctx, activeStrokeRef.current, isNightMode);
     }
@@ -308,7 +348,7 @@ export default function SketchPad({
   }, [redraw]);
 
   const persistDraft = useCallback(() => {
-    if (!draftKey) return;
+    if (!draftKey || !dirtyRef.current) return;
     saveSketchDraft(draftKey, {
       strokes: strokesRef.current,
       paper,
@@ -317,34 +357,42 @@ export default function SketchPad({
       tool,
       rulerVisible,
       rulerAngle,
+      notebook: snapshotNotebook(),
     });
-  }, [draftKey, paper, color, size, tool, rulerVisible, rulerAngle]);
+  }, [draftKey, paper, color, size, tool, rulerVisible, rulerAngle, snapshotNotebook]);
 
   const exportPngFile = useCallback(async (): Promise<File | null> => {
-    const canvas = canvasRef.current;
-    if (!canvas || strokesRef.current.length === 0) return null;
-    const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob((b) => resolve(b), "image/png"),
-    );
-    if (!blob) return null;
-    const base = filename || `sketch-${new Date().toISOString().replace(/[:.]/g, "-")}`;
-    return new File([blob], `${base}.png`, { type: "image/png" });
-  }, [filename]);
+    if (!canvasRef.current) return null;
+    const notebook = snapshotNotebook();
+    return exportNotebookFile(notebook, filename);
+  }, [filename, snapshotNotebook]);
 
-  const { notifyStrokeChange, flushAutosave, clearTimers, draftTimerRef } = useSketchPadPersistence({
+  const { notifyStrokeChange: queuePersistence, flushAutosave, clearTimers } = useSketchPadPersistence({
     draftKey,
+    filename,
     onAutosave,
+    onAutosaveComplete: () => {
+      // A Pencil stroke still moving is newer than the encoded snapshot even
+      // before pointerup records its next persistence revision.
+      if (activeStrokeRef.current) return;
+      dirtyRef.current = false;
+      setHasChanges(false);
+      if (draftKey) clearSketchDraft(draftKey);
+    },
     exportPng: exportPngFile,
     persistDraft,
-    hasStrokes: () => strokesRef.current.length > 0,
+    hasStrokes: () => dirtyRef.current,
   });
+
+  const notifyStrokeChange = useCallback(() => {
+    dirtyRef.current = true;
+    savedViaButtonRef.current = false;
+    setHasChanges(true);
+    queuePersistence();
+  }, [queuePersistence]);
 
   const clampViewScale = (scale: number) =>
     Math.min(MAX_VIEW_SCALE, Math.max(MIN_VIEW_SCALE, scale));
-
-  const setZoom = useCallback((next: number) => {
-    setViewScale(clampViewScale(next));
-  }, []);
 
   const resetView = useCallback(() => {
     setViewScale(1);
@@ -359,6 +407,12 @@ export default function SketchPad({
     const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
     dprRef.current = dpr;
     sizeRef.current = { w: rect.width, h: rect.height };
+    const page = notebookRef.current.pages[pageIndexRef.current];
+    if (!page.strokes.length && !strokesRef.current.length && !page.backgroundImageDataUrl) {
+      page.width = Math.max(1, rect.width);
+      page.height = Math.max(1, rect.height);
+    }
+    pageScaleRef.current = Math.min(rect.width / page.width, rect.height / page.height) || 1;
     setRulerCenter((prev) =>
       prev.x === 200 && prev.y === 200
         ? { x: rect.width / 2, y: rect.height / 2 }
@@ -385,26 +439,65 @@ export default function SketchPad({
   resizeCanvasRef.current = resizeCanvas;
   resetViewRef.current = resetView;
 
-  const handlePaperChange = useCallback(
-    (next: SketchPaper) => {
-      setPaper(next);
-      if (!draftKey) return;
-      if (draftTimerRef.current) {
-        clearTimeout(draftTimerRef.current);
-        draftTimerRef.current = null;
-      }
-      saveSketchDraft(draftKey, {
-        strokes: strokesRef.current,
-        paper: next,
-        color,
-        size,
-        tool,
-        rulerVisible,
-        rulerAngle,
+  const handlePaperChange = useCallback((next: SketchPaper) => {
+    if (savingRef.current) return;
+    paperRef.current = next;
+    setPaper(next);
+    notifyStrokeChange();
+  }, [notifyStrokeChange]);
+
+  const showNotebookPage = useCallback((index: number) => {
+    const page = notebookRef.current.pages[index];
+    if (!page) return;
+    pageIndexRef.current = index;
+    setPageIndex(index);
+    setPageCount(notebookRef.current.pages.length);
+    notebookRef.current.activePageId = page.id;
+    strokesRef.current = page.strokes;
+    redoStackRef.current = [];
+    activeStrokeRef.current = null;
+    activePointerIdRef.current = null;
+    activePointerTypeRef.current = null;
+    setHasStrokes(page.strokes.length > 0);
+    setRedoCount(0);
+    paperRef.current = page.paper;
+    setPaper(page.paper);
+    backgroundImageRef.current = null;
+    const loadId = ++backgroundLoadRef.current;
+    if (page.backgroundImageDataUrl) {
+      void loadNotebookImage(page.backgroundImageDataUrl).then((image) => {
+        if (loadId !== backgroundLoadRef.current) return;
+        backgroundImageRef.current = image;
+        flushRedrawRef.current();
+      }).catch((error: Error) => {
+        if (loadId === backgroundLoadRef.current) setNotebookError(error.message);
       });
-    },
-    [color, draftKey, rulerAngle, rulerVisible, size, tool],
-  );
+    }
+    resetViewRef.current();
+    requestAnimationFrame(() => {
+      resizeCanvasRef.current();
+      flushRedrawRef.current();
+    });
+  }, []);
+
+  const changePage = useCallback((index: number) => {
+    if (savingRef.current || loadingNotebook || notebookError || index === pageIndexRef.current) return;
+    // Finish any in-progress Pencil stroke before changing the active page.
+    if (finishActiveStroke()) notifyStrokeChange();
+    snapshotNotebook();
+    showNotebookPage(index);
+    persistDraft();
+  }, [finishActiveStroke, loadingNotebook, notebookError, notifyStrokeChange, persistDraft, showNotebookPage, snapshotNotebook]);
+
+  const addPage = useCallback(() => {
+    if (savingRef.current || loadingNotebook || notebookError || notebookRef.current.pages.length >= MAX_NOTEBOOK_PAGES) return;
+    finishActiveStroke();
+    snapshotNotebook();
+    notebookRef.current.pages.push(createNotebookPage(sizeRef.current.w, sizeRef.current.h));
+    showNotebookPage(notebookRef.current.pages.length - 1);
+    notifyStrokeChange();
+    persistDraft();
+  }, [finishActiveStroke, loadingNotebook, notebookError, notifyStrokeChange, persistDraft, showNotebookPage, snapshotNotebook]);
 
   // Repaint when the paper style changes (background only; strokes stay).
   useEffect(() => {
@@ -470,72 +563,81 @@ export default function SketchPad({
 
   useEffect(() => {
     if (open) return;
+    settledInkRef.current?.release();
     if (redrawFrameRef.current != null) {
       window.cancelAnimationFrame(redrawFrameRef.current);
       redrawFrameRef.current = null;
     }
   }, [open]);
 
-  useEffect(() => {
-    if (!open || !backgroundImageUrl) {
-      backgroundImageRef.current = null;
-      return;
-    }
-    const draft = draftKey ? loadSketchDraft(draftKey) : null;
-    const hasDraftStrokes = (draft?.strokes?.length ?? 0) > 0;
-    if (hasDraftStrokes) {
-      backgroundImageRef.current = null;
-      return;
-    }
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    img.onload = () => {
-      backgroundImageRef.current = img;
-      flushRedrawRef.current();
-    };
-    img.onerror = () => {
-      backgroundImageRef.current = null;
-    };
-    img.src = backgroundImageUrl;
-  }, [open, backgroundImageUrl, draftKey]);
+  useEffect(() => () => {
+    settledInkRef.current?.release();
+    ++backgroundLoadRef.current;
+  }, []);
 
-  useEffect(() => {
-    if (open) setToolbarCollapsed(initialToolbarCollapsed);
-  }, [open, initialToolbarCollapsed]);
-
-  // Reset / restore when opened
+  // Restore a local notebook draft first; otherwise read every editable page from
+  // the saved PNG. Freeze drawing until loading completes so ink cannot be replaced.
   useEffect(() => {
     if (!open) return;
+    const controller = new AbortController();
+    let cancelled = false;
     const draft = draftKey ? loadSketchDraft(draftKey) : null;
-    strokesRef.current = draft?.strokes ?? [];
-    redoStackRef.current = [];
-    activeStrokeRef.current = null;
-    activePointerIdRef.current = null;
-    activePointerTypeRef.current = null;
-    penSeenRef.current = strictPalmRejection && palmRejection;
-    setHasStrokes(strokesRef.current.length > 0);
-    setRedoCount(0);
-    const restoredTool =
-      draft?.tool ?? initialTool;
-    setTool(restoredTool);
-    if (restoredTool !== "ruler" && restoredTool !== "lasso") {
-      lastDrawToolRef.current = restoredTool;
+    dirtyRef.current = false;
+    savedViaButtonRef.current = false;
+    setHasChanges(false);
+    setNotebookError(null);
+    setLoadingNotebook(false);
+    setToolbarCollapsed(initialToolbarCollapsed);
+    setTool(initialTool);
+    setColor(initialColor);
+    setSize(initialSize);
+    lastDrawToolRef.current = initialTool === "eraser" ? JOURNAL_HANDWRITE_TOOL : initialTool;
+    toolPreferencesRef.current = { [initialTool]: { color: initialColor, size: initialSize } };
+    penSeenRef.current = strictPalmRejection && palmRejectionRef.current;
+    setRulerVisible(false);
+    setRulerAngle(0);
+    const page = createNotebookPage(sizeRef.current.w || 768, sizeRef.current.h || 1024);
+    if (draft && !draft.notebook) {
+      page.strokes = draft.strokes.map((stroke) => ({ ...stroke, tool: normalizeInkDrawTool(stroke.tool) }));
+      page.paper = draft.paper;
     }
-    setRulerVisible(draft?.rulerVisible ?? false);
-    setRulerAngle(draft?.rulerAngle ?? 0);
-    setPaper(draft?.paper ?? DEFAULT_PAPER);
-    setColor(
-      draft?.color
-        ? mappedSketchColorForMode(draft.color, isNightModeRef.current)
-        : initialColor,
-    );
-    setSize(draft?.size ?? initialSize);
-    resetViewRef.current();
-    requestAnimationFrame(() => {
-      resizeCanvasRef.current();
-      flushRedrawRef.current();
-    });
-  }, [open, draftKey, initialColor, initialSize, initialTool, palmRejection, strictPalmRejection]);
+    notebookRef.current = draft?.notebook ?? { version: 1, pages: [page] };
+    const restoredIndex = Math.max(0, notebookRef.current.pages.findIndex((p) => p.id === notebookRef.current.activePageId));
+    showNotebookPage(restoredIndex);
+    if (draft) notifyStrokeChange();
+    if (draft?.notebook || (draft?.strokes.length ?? 0) > 0 || !backgroundImageUrl) return () => { cancelled = true; controller.abort(); };
+
+    setLoadingNotebook(true);
+    void (async () => {
+      try {
+        const response = await fetch(backgroundImageUrl, { signal: controller.signal });
+        if (!response.ok) throw new Error("The saved notepad could not be loaded. Close it and try again.");
+        const blob = await response.blob();
+        const notebook = await readNotebookPng(blob);
+        if (cancelled) return;
+        if (notebook) {
+          notebookRef.current = notebook;
+        } else {
+          const dataUrl = await notebookBlobDataUrl(blob);
+          const image = await loadNotebookImage(dataUrl);
+          if (cancelled) return;
+          const legacyPage = createNotebookPage(image.naturalWidth, image.naturalHeight);
+          legacyPage.backgroundImageDataUrl = dataUrl;
+          notebookRef.current = { version: 1, pages: [legacyPage] };
+        }
+        const index = Math.max(0, notebookRef.current.pages.findIndex((p) => p.id === notebookRef.current.activePageId));
+        showNotebookPage(index);
+      } catch (error) {
+        if (!cancelled) setNotebookError(error instanceof Error ? error.message : "The notepad could not be opened.");
+      } finally {
+        if (!cancelled) setLoadingNotebook(false);
+      }
+    })();
+    return () => { cancelled = true; controller.abort(); };
+    // A refreshed preview URL after autosave must never reload an open notebook.
+    // Read the source once per editing session, just like the initial pen defaults.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, draftKey, showNotebookPage]);
 
   useEffect(() => {
     if (!open) return;
@@ -569,48 +671,50 @@ export default function SketchPad({
 
   const flushPendingPersistence = useCallback(() => {
     clearTimers();
-    if (strokesRef.current.length > 0 && !savedViaButtonRef.current) {
-      persistDraft();
-    }
-    void flushAutosave();
-  }, [clearTimers, flushAutosave, persistDraft]);
+    if (dirtyRef.current && !savedViaButtonRef.current) persistDraft();
+  }, [clearTimers, persistDraft]);
+  const flushPendingRef = useRef(flushPendingPersistence);
+  flushPendingRef.current = flushPendingPersistence;
 
   useEffect(() => {
     if (!open) return;
-    const onHide = () => {
-      flushPendingPersistence();
-    };
+    const onHide = () => flushPendingRef.current();
     document.addEventListener("visibilitychange", onHide);
     window.addEventListener("pagehide", onHide);
     return () => {
       document.removeEventListener("visibilitychange", onHide);
       window.removeEventListener("pagehide", onHide);
-      flushPendingPersistence();
+      flushPendingRef.current();
     };
-  }, [open, flushPendingPersistence]);
+  }, [open]);
 
   const finalizeClose = useCallback(async () => {
+    if (finishActiveStroke()) notifyStrokeChange();
     flushPendingPersistence();
-    if (
-      !savedViaButtonRef.current &&
-      strokesRef.current.length > 0 &&
-      onUnsavedExit
-    ) {
-      const file = await exportPngFile();
-      if (file) {
-        try {
-          await onUnsavedExit(file);
-        } catch (err) {
-          console.warn("sketch unsaved exit failed", err);
+    if (!savedViaButtonRef.current && dirtyRef.current) {
+      try {
+        await flushAutosave({ throwOnError: true });
+        if (dirtyRef.current && onUnsavedExit) {
+          const file = await exportPngFile();
+          if (file) await onUnsavedExit(file);
         }
+      } catch (error) {
+        window.alert(`Your notepad is still open. Please try Save again. ${error instanceof Error ? error.message : "It could not be attached."}`);
+        return;
       }
     }
     savedViaButtonRef.current = false;
     onClose();
-  }, [exportPngFile, flushPendingPersistence, onClose, onUnsavedExit]);
+  }, [exportPngFile, finishActiveStroke, flushAutosave, flushPendingPersistence, notifyStrokeChange, onClose, onUnsavedExit]);
 
   const requestClose = useCallback(() => {
-    void finalizeClose();
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
+    void finalizeClose().finally(() => {
+      savingRef.current = false;
+      setSaving(false);
+    });
   }, [finalizeClose]);
 
   // Esc to close
@@ -627,13 +731,13 @@ export default function SketchPad({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [open, requestClose]);
 
   const getPoint = (canvas: HTMLCanvasElement, e: React.PointerEvent): Point => {
     const rect = canvas.getBoundingClientRect();
     return {
-      x: e.clientX - rect.left,
-      y: e.clientY - rect.top,
+      x: (e.clientX - rect.left) / (pageScaleRef.current * viewScaleRef.current),
+      y: (e.clientY - rect.top) / (pageScaleRef.current * viewScaleRef.current),
       p: normalizeInkPressure(e.pressure, e.pointerType),
     };
   };
@@ -641,7 +745,7 @@ export default function SketchPad({
   const maybeSnapPoint = useCallback(
     (pt: Point): Point => {
       if (!rulerVisible || !snapToRuler) return pt;
-      return projectPointOntoRuler(pt.x, pt.y, rulerCenter.x, rulerCenter.y, rulerAngle);
+      return { ...projectPointOntoRuler(pt.x, pt.y, rulerCenter.x / pageScaleRef.current, rulerCenter.y / pageScaleRef.current, rulerAngle), p: pt.p };
     },
     [rulerVisible, snapToRuler, rulerCenter.x, rulerCenter.y, rulerAngle],
   );
@@ -651,35 +755,38 @@ export default function SketchPad({
     return tool;
   }, [tool]);
 
-  const handleToolChange = useCallback(
-    (next: InkTool) => {
-      if (next === "ruler") {
-        if (rulerVisible) {
-          setRulerVisible(false);
-          setTool(lastDrawToolRef.current);
-          return;
-        }
-        setRulerVisible(true);
-        setTool("ruler");
-        return;
-      }
-      setTool(next);
-      if (next !== "lasso") {
-        lastDrawToolRef.current = next;
-        const preset = INK_TOOL_PRESETS[next];
-        setSize(preset.defaultSize);
-        if (preset.defaultColor) setColor(preset.defaultColor);
-      }
-    },
-    [rulerVisible],
-  );
+  const handleToolChange = useCallback((next: InkTool) => {
+    if (savingRef.current) return;
+    if (tool !== "ruler" && tool !== "lasso") {
+      toolPreferencesRef.current[tool] = { color, size };
+    }
+    if (next === "ruler") {
+      setRulerVisible((visible) => !visible);
+      setTool(rulerVisible ? lastDrawToolRef.current : "ruler");
+      return;
+    }
+    setTool(next);
+    if (next !== "lasso") {
+      if (next !== "eraser") lastDrawToolRef.current = next;
+      const remembered = toolPreferencesRef.current[next];
+      const preset = INK_TOOL_PRESETS[next];
+      setSize(remembered?.size ?? preset.defaultSize);
+      setColor(remembered?.color ?? preset.defaultColor ?? color);
+    }
+  }, [color, rulerVisible, size, tool]);
+
+  const handleColorChange = (next: string) => {
+    if (savingRef.current) return;
+    if (tool === "eraser" || tool === "lasso") handleToolChange(lastDrawToolRef.current);
+    setColor(next);
+  };
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas || loadingNotebook || notebookError || savingRef.current) return;
     if (e.pointerType === "pen") penSeenRef.current = true;
 
-    if (palmRejectionRef.current && penSeenRef.current && e.pointerType === "touch") {
+    if (palmRejectionRef.current && e.pointerType === "touch") {
       e.preventDefault();
       return;
     }
@@ -752,8 +859,8 @@ export default function SketchPad({
       const pointerType = e.pointerType;
       for (const ev of events) {
         const snapped = maybeSnapPoint({
-          x: ev.clientX - rect.left,
-          y: ev.clientY - rect.top,
+          x: (ev.clientX - rect.left) / (pageScaleRef.current * viewScaleRef.current),
+          y: (ev.clientY - rect.top) / (pageScaleRef.current * viewScaleRef.current),
           p: normalizeInkPressure(ev.pressure, ev.pointerType || pointerType),
         });
         stroke.points.push(snapped);
@@ -800,6 +907,13 @@ export default function SketchPad({
     lassoPointsRef.current = [];
 
     const stroke = activeStrokeRef.current;
+    if (stroke && canvas && e.type !== "pointercancel" && Number.isFinite(e.clientX) && Number.isFinite(e.clientY)) {
+      const endpoint = maybeSnapPoint(getPoint(canvas, e));
+      const last = stroke.points[stroke.points.length - 1];
+      if (last && Math.hypot(endpoint.x - last.x, endpoint.y - last.y) > 0.05) {
+        stroke.points.push({ ...endpoint, p: last.p });
+      }
+    }
     activeStrokeRef.current = null;
     if (stroke && stroke.points.length > 0) {
       strokesRef.current.push({ ...stroke, tool: normalizeInkDrawTool(stroke.tool) });
@@ -811,6 +925,7 @@ export default function SketchPad({
   };
 
   const handleUndo = () => {
+    if (savingRef.current) return;
     const popped = strokesRef.current.pop();
     if (popped) {
       redoStackRef.current.push(popped);
@@ -822,6 +937,7 @@ export default function SketchPad({
   };
 
   const handleRedo = () => {
+    if (savingRef.current) return;
     const popped = redoStackRef.current.pop();
     if (popped) {
       strokesRef.current.push(popped);
@@ -833,8 +949,11 @@ export default function SketchPad({
   };
 
   const handleClear = () => {
-    if (strokesRef.current.length === 0) return;
-    if (!window.confirm("Clear the handwritten note? This can't be undone.")) return;
+    if (savingRef.current) return;
+    if (strokesRef.current.length === 0 && !backgroundImageRef.current) return;
+    if (!window.confirm("Clear this notepad page? Your other pages will stay.")) return;
+    delete notebookRef.current.pages[pageIndexRef.current].backgroundImageDataUrl;
+    backgroundImageRef.current = null;
     strokesRef.current = [];
     redoStackRef.current = [];
     setHasStrokes(false);
@@ -844,11 +963,18 @@ export default function SketchPad({
   };
 
   const handleSave = async () => {
-    if (!hasStrokes || saving) return;
+    if (savingRef.current || loadingNotebook || notebookError || (!hasChanges && !notebookHasContent(snapshotNotebook()))) return;
+    if (finishActiveStroke()) notifyStrokeChange();
+    // Save the exact latest snapshot before marking it saved. Otherwise a
+    // <400ms final stroke could leave a stale local draft ahead of the new file.
+    persistDraft();
+    savingRef.current = true;
     setSaving(true);
+    clearTimers();
     try {
+      await flushAutosave();
       const file = await exportPngFile();
-      if (!file) throw new Error("Could not export handwritten note");
+      if (!file) throw new Error("Could not export notepad");
       savedViaButtonRef.current = true;
       await onSave(file);
       if (draftKey && clearDraftOnSave) clearSketchDraft(draftKey);
@@ -858,6 +984,7 @@ export default function SketchPad({
       console.error("handwritten save error", err);
       window.alert(`Couldn't save handwritten note: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -871,6 +998,12 @@ export default function SketchPad({
   const handleWrapTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     if (disableViewZoom) return;
     if (!e.touches || e.touches.length !== 2) return;
+    if (activePointerTypeRef.current === "touch") {
+      activeStrokeRef.current = null;
+      activePointerIdRef.current = null;
+      activePointerTypeRef.current = null;
+      flushRedraw();
+    }
     const dist = touchDistance(e.touches);
     pinchRef.current = {
       dist,
@@ -906,452 +1039,129 @@ export default function SketchPad({
 
   if (!open) return null;
 
-  return (
+  const canSave = !loadingNotebook && !notebookError && (hasChanges || hasStrokes || notebookHasContent(notebookRef.current));
+  const surface = (
     <div
       ref={rootRef}
       role={isInline ? undefined : "dialog"}
       aria-modal={isInline ? undefined : true}
       aria-label={isInline ? undefined : "Handwritten"}
-      className={cn(
-        "flex select-none flex-col",
-        isInline
-          ? cn(
-              "relative h-full min-h-0 w-full max-w-none flex-1",
-              fullBleed
-                ? journalHandwriteChrome
-                  ? "bg-background"
-                  : "bg-muted/50 dark:bg-muted/35"
-                : isNightMode
-                  ? "bg-white dark:bg-slate-950"
-                  : "bg-background",
-            )
-          : cn("fixed inset-0 z-[80]", isNightMode ? "dark bg-slate-950 text-slate-100" : "bg-background"),
-      )}
+      tabIndex={-1}
+      data-notepad=""
+      className={cn("flex w-full select-none flex-col overflow-hidden outline-none text-slate-800", isInline ? "relative h-full min-h-0 flex-1" : "fixed inset-0 z-[80]")}
       style={{
+        height: isInline ? undefined : "100dvh",
+        background: canvasBackground(paper, false),
         WebkitUserSelect: "none",
         WebkitTouchCallout: "none",
-        ...(isInline
-          ? { touchAction: "none", overscrollBehavior: "none" }
-          : {
-              height: "100dvh",
-              paddingBottom: "env(safe-area-inset-bottom)",
-              touchAction: "none",
-              overscrollBehavior: "none",
-            }),
+        touchAction: "none",
+        overscrollBehavior: "none",
       }}
       onContextMenu={(event) => event.preventDefault()}
     >
-      {!journalHandwriteChrome ? (
-      <header
-        className={cn(
-          "flex-shrink-0 border-b",
-          edgeToEdgePaper ? "px-0" : isInline && fullBleed ? "px-2" : "px-3",
-          isInline ? "pt-0" : "pt-[env(safe-area-inset-top,0px)]",
-          isNightMode ? "border-white/10 bg-slate-950/95" : "border-border/50 bg-white/95",
-        )}
-      >
-        <div className="flex h-11 items-center gap-2">
-            <button
-              type="button"
-              onClick={requestClose}
-              className={cn(
-                "rounded-full p-1.5 transition",
-                isNightMode
-                  ? "text-slate-300 hover:bg-white/10 hover:text-white"
-                  : "text-muted-foreground hover:bg-muted hover:text-foreground",
-              )}
-              title={isInline ? "Back to typed journal" : "Close handwritten"}
-              aria-label={isInline ? "Back to typed journal" : "Close handwritten"}
-            >
-              {isInline ? <Keyboard className="h-4 w-4" /> : <X className="h-4 w-4" />}
-            </button>
-            <div
-              className={cn(
-                "min-w-0 flex-1 truncate text-center text-[13px] font-medium",
-                isNightMode ? "text-slate-300" : "text-muted-foreground",
-              )}
-            >
-              {isInline ? inlineTitle?.trim() || "Handwritten" : "Handwritten"}
-            </div>
-            {showNewPage && onNewPage ? (
-              <Button
-                type="button"
-                onClick={onNewPage}
-                size="sm"
-                variant="ghost"
-                className={cn(
-                  "h-8 shrink-0 rounded-full px-2.5 text-[12px] font-medium",
-                  isNightMode
-                    ? "text-slate-300 hover:bg-white/10 hover:text-white"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                )}
-              >
-                New page
-              </Button>
-            ) : null}
-            <Button
-              type="button"
-              onClick={handleSave}
-              disabled={!hasStrokes || saving}
-              size="sm"
-              variant="ghost"
-              className={cn(
-                "h-8 shrink-0 rounded-full px-3 text-[13px] font-medium",
-                isNightMode
-                  ? "text-sky-300 hover:bg-sky-400/10 hover:text-sky-200 disabled:text-slate-500"
-                  : "text-blue-600 hover:bg-blue-50 hover:text-blue-700 disabled:text-muted-foreground",
-              )}
-            >
-              {saving ? (
-                "Saving…"
-              ) : (
-                <>
-                  <span className={isInline || tabletPortrait ? "inline" : "hidden sm:inline"}>
-                    Save handwritten
-                  </span>
-                  <span className={isInline || tabletPortrait ? "hidden" : "sm:hidden"}>Save</span>
-                </>
-              )}
-            </Button>
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-[55] flex items-start justify-between gap-2 px-[max(0.5rem,env(safe-area-inset-left,0px))] pt-[max(0.5rem,env(safe-area-inset-top,0px))] pr-[max(0.5rem,env(safe-area-inset-right,0px))]">
+        <nav aria-label="Notepad pages" className="pointer-events-auto flex items-center gap-0.5 rounded-full bg-white/80 p-1 shadow-sm ring-1 ring-black/5 backdrop-blur-xl">
+          <button type="button" onClick={() => changePage(pageIndex - 1)} disabled={pageIndex === 0 || saving || loadingNotebook} aria-label="Previous page" title="Previous page" className="grid h-10 w-10 place-items-center rounded-full hover:bg-black/5 disabled:opacity-30">
+            <ChevronLeft className="h-5 w-5" aria-hidden />
+          </button>
+          <span aria-live="polite" className="min-w-14 text-center text-xs font-medium tabular-nums">{pageIndex + 1} / {pageCount}</span>
+          <button type="button" onClick={() => changePage(pageIndex + 1)} disabled={pageIndex >= pageCount - 1 || saving || loadingNotebook} aria-label="Next page" title="Next page" className="grid h-10 w-10 place-items-center rounded-full hover:bg-black/5 disabled:opacity-30">
+            <ChevronRight className="h-5 w-5" aria-hidden />
+          </button>
+          <button type="button" onClick={addPage} disabled={pageCount >= MAX_NOTEBOOK_PAGES || saving || loadingNotebook || Boolean(notebookError)} aria-label="Add page" title="Add page" className="grid h-10 w-10 place-items-center rounded-full text-blue-600 hover:bg-blue-50 disabled:opacity-30">
+            <Plus className="h-5 w-5" aria-hidden />
+          </button>
+        </nav>
+        <div className="pointer-events-auto flex items-center gap-1 rounded-full bg-white/80 p-1 shadow-sm ring-1 ring-black/5 backdrop-blur-xl">
+          {onInsertTimestamp ? <button type="button" onClick={onInsertTimestamp} aria-label="Timestamp" title="Timestamp" className="grid h-10 w-10 place-items-center rounded-full hover:bg-black/5"><Clock className="h-4 w-4" aria-hidden /></button> : null}
+          <button type="button" onClick={() => void handleSave()} disabled={!canSave || saving} aria-label="Save notepad" title="Save notepad" className="grid h-10 w-10 place-items-center rounded-full text-blue-600 hover:bg-blue-50 disabled:opacity-35">
+            {saving ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> : <Save className="h-5 w-5" aria-hidden />}
+          </button>
+          <button type="button" onClick={requestClose} disabled={saving} aria-label={isInline ? "Back to typed journal" : "Close handwritten"} title={isInline ? "Back to typed journal" : "Close notepad"} className="grid h-10 w-10 place-items-center rounded-full hover:bg-black/5 disabled:opacity-35">
+            {isInline ? <Keyboard className="h-5 w-5" aria-hidden /> : <X className="h-5 w-5" aria-hidden />}
+          </button>
         </div>
-      </header>
-      ) : null}
-
-      <input
-        ref={customColorRef}
-        type="color"
-        className="sr-only"
-        value={color}
-        onChange={(e) => {
-          setColor(e.target.value);
-          if (tool === "eraser") handleToolChange("fountain");
-        }}
-        aria-hidden
-        tabIndex={-1}
-      />
-
-      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-        {!journalHandwriteChrome ? (
-        <SketchInkToolbar
-          isNightMode={isNightMode}
+      </div>
+      {journalPageHeader || journalTimestampStrip ? <div className="shrink-0 pt-16">{journalPageHeader}{journalTimestampStrip}</div> : null}
+      {inlineTitle ? <span className="sr-only">{inlineTitle}</span> : null}
+      <input ref={customColorRef} type="color" className="sr-only" value={color} onChange={(event) => handleColorChange(event.target.value)} aria-hidden tabIndex={-1} />
+      <div
+        ref={wrapperRef}
+        className="relative min-h-0 w-full flex-1 overflow-hidden"
+        style={{ touchAction: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}
+        onTouchStart={handleWrapTouchStart}
+        onTouchMove={handleWrapTouchMove}
+        onTouchEnd={handleWrapTouchEnd}
+        onTouchCancel={handleWrapTouchEnd}
+      >
+        <div ref={transformRef} className="relative h-full w-full" style={{ transform: `translate(${viewPan.x}px, ${viewPan.y}px) scale(${viewScale})`, transformOrigin: "0 0" }}>
+          <SketchRulerOverlay
+            visible={rulerVisible}
+            centerX={rulerCenter.x}
+            centerY={rulerCenter.y}
+            angleDeg={rulerAngle}
+            lengthPx={rulerLength}
+            isNightMode={false}
+            onPointerDown={(event) => {
+              const rect = wrapperRef.current?.getBoundingClientRect();
+              if (!rect) return;
+              rulerDragRef.current = { mode: "move" };
+              setRulerCenter({ x: event.clientX - rect.left, y: event.clientY - rect.top });
+              event.preventDefault();
+            }}
+            onRotatePointerDown={(event) => {
+              const rect = wrapperRef.current?.getBoundingClientRect();
+              if (!rect) return;
+              const angle = Math.atan2(event.clientY - rulerCenter.y - rect.top, event.clientX - rulerCenter.x - rect.left) * 180 / Math.PI;
+              rulerDragRef.current = { mode: "rotate", startAngle: rulerAngle, startPointerAngle: angle };
+              event.preventDefault();
+            }}
+          />
+          <canvas
+            ref={canvasRef}
+            aria-label="Notepad writing surface"
+            className="block h-full w-full touch-none select-none"
+            style={{ touchAction: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none", cursor: tool === "eraser" ? "cell" : "crosshair" }}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={onPointerUp}
+          />
+        </div>
+        {!loadingNotebook && !notebookError ? <fieldset disabled={saving} className="contents"><SketchInkToolbar
+          isNightMode={false}
           collapsed={toolbarCollapsed}
           onCollapsedChange={setToolbarCollapsed}
           tabletPortrait={tabletPortrait}
-          collapsedAnchor="center"
-          floatOverPaper={toolbarFloatsOverPaper}
+          collapsedAnchor="start"
+          floatOverPaper
           placement={toolbarPlacement}
           tool={tool}
+          quickPenTool={lastDrawToolRef.current}
           color={color}
           size={size}
           penColors={penColors}
           paper={paper}
-          hasStrokes={hasStrokes}
+          hasStrokes={hasStrokes || Boolean(backgroundImageRef.current)}
           redoCount={redoCount}
           drawWithFinger={drawWithFinger}
           rulerVisible={rulerVisible}
           snapToRuler={snapToRuler}
           onToolChange={handleToolChange}
-          onColorChange={(c) => {
-            setColor(c);
-            if (tool === "eraser") handleToolChange("fountain");
-            else if (tool === "lasso") setTool(lastDrawToolRef.current);
-          }}
+          onColorChange={handleColorChange}
           onSizeChange={setSize}
           onPaperChange={handlePaperChange}
           onUndo={handleUndo}
           onRedo={handleRedo}
           onClear={handleClear}
-          onDrawWithFingerChange={(v) => setPalmRejection(!v)}
+          onDrawWithFingerChange={(value) => setPalmRejection(!value)}
           onSnapToRulerChange={setSnapToRuler}
           customColorInputRef={customColorRef}
-        />
-        ) : null}
-
-        <div
-          className={cn(
-            "relative flex min-h-0 flex-1 flex-col",
-            !toolbarFloatsOverPaper &&
-              (toolbarCollapsed ? "-mt-14 pt-14" : "-mt-[3.5rem] pt-[4.5rem]"),
-            edgeToEdgePaper ? "px-0 pb-0" : tabletPortrait ? "px-3 pb-3" : "px-1.5 pb-1.5 sm:px-3 sm:pb-3",
-            isNightMode
-              ? "bg-black"
-              : edgeToEdgePaper
-                ? journalHandwriteChrome
-                  ? "bg-background"
-                  : "bg-muted/50 dark:bg-muted/35"
-                : "bg-muted/40",
-          )}
-        >
-        {journalHandwriteChrome ? (
-          <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-white">
-            <div className="absolute top-2 right-2 z-[55] flex items-center gap-1 pr-[max(0.25rem,env(safe-area-inset-right,0px))]">
-              {onInsertTimestamp ? (
-                <button
-                  type="button"
-                  onClick={onInsertTimestamp}
-                  className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/90 text-muted-foreground shadow-sm ring-1 ring-border/50 transition hover:bg-muted hover:text-foreground"
-                  title="Timestamp"
-                  aria-label="Timestamp"
-                >
-                  <Clock className="h-4 w-4" aria-hidden />
-                </button>
-              ) : null}
-              <button
-                type="button"
-                onClick={requestClose}
-                className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/90 text-muted-foreground shadow-sm ring-1 ring-border/50 transition hover:bg-muted hover:text-foreground"
-                title="Back to typed journal"
-                aria-label="Back to typed journal"
-              >
-                <Keyboard className="h-4 w-4" aria-hidden />
-              </button>
-              {showNewPage && onNewPage ? (
-                <button
-                  type="button"
-                  onClick={onNewPage}
-                  className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/90 text-muted-foreground shadow-sm ring-1 ring-border/50 transition hover:bg-muted hover:text-foreground"
-                  title="New page"
-                  aria-label="New page"
-                >
-                  <Plus className="h-4 w-4" aria-hidden />
-                </button>
-              ) : null}
-              <button
-                type="button"
-                onClick={() => void handleSave()}
-                disabled={!hasStrokes || saving}
-                className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/90 text-blue-600 shadow-sm ring-1 ring-border/50 transition hover:bg-blue-50 disabled:opacity-40"
-                title="Save handwritten"
-                aria-label="Save handwritten"
-              >
-                {saving ? (
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                ) : (
-                  <Save className="h-4 w-4" aria-hidden />
-                )}
-              </button>
-            </div>
-            {journalPageHeader}
-            {journalTimestampStrip}
-            <div
-              ref={wrapperRef}
-              className="relative min-h-0 flex-1 overflow-hidden"
-              style={{
-                WebkitUserSelect: "none",
-                WebkitTouchCallout: "none",
-                touchAction: "none",
-                overscrollBehavior: "none",
-              }}
-              onTouchStart={handleWrapTouchStart}
-              onTouchMove={handleWrapTouchMove}
-              onTouchEnd={handleWrapTouchEnd}
-              onTouchCancel={handleWrapTouchEnd}
-            >
-              <SketchInkToolbar
-                isNightMode={isNightMode}
-                collapsed={toolbarCollapsed}
-                onCollapsedChange={setToolbarCollapsed}
-                tabletPortrait={tabletPortrait}
-                collapsedAnchor="start"
-                floatOverPaper={toolbarFloatsOverPaper}
-                placement={toolbarPlacement}
-                tool={tool}
-                color={color}
-                size={size}
-                penColors={penColors}
-                paper={paper}
-                hasStrokes={hasStrokes}
-                redoCount={redoCount}
-                drawWithFinger={drawWithFinger}
-                rulerVisible={rulerVisible}
-                snapToRuler={snapToRuler}
-                onToolChange={handleToolChange}
-                onColorChange={(c) => {
-                  setColor(c);
-                  if (tool === "eraser") handleToolChange("fountain");
-                  else if (tool === "lasso") setTool(lastDrawToolRef.current);
-                }}
-                onSizeChange={setSize}
-                onPaperChange={handlePaperChange}
-                onUndo={handleUndo}
-                onRedo={handleRedo}
-                onClear={handleClear}
-                onDrawWithFingerChange={(v) => setPalmRejection(!v)}
-                onSnapToRulerChange={setSnapToRuler}
-                customColorInputRef={customColorRef}
-              />
-              <div
-                ref={transformRef}
-                className="relative h-full w-full"
-                style={{
-                  transform: `translate(${viewPan.x}px, ${viewPan.y}px) scale(${viewScale})`,
-                  transformOrigin: "0 0",
-                }}
-              >
-            <SketchRulerOverlay
-              visible={rulerVisible}
-              centerX={rulerCenter.x}
-              centerY={rulerCenter.y}
-              angleDeg={rulerAngle}
-              lengthPx={rulerLength}
-              isNightMode={isNightMode}
-              onPointerDown={(e) => {
-                const wrap = wrapperRef.current;
-                if (!wrap) return;
-                const rect = wrap.getBoundingClientRect();
-                rulerDragRef.current = { mode: "move" };
-                setRulerCenter({
-                  x: e.clientX - rect.left,
-                  y: e.clientY - rect.top,
-                });
-                e.preventDefault();
-              }}
-              onRotatePointerDown={(e) => {
-                const wrap = wrapperRef.current;
-                if (!wrap) return;
-                const rect = wrap.getBoundingClientRect();
-                const cx = rulerCenter.x + rect.left;
-                const cy = rulerCenter.y + rect.top;
-                const pointerAngle =
-                  (Math.atan2(e.clientY - cy, e.clientX - cx) * 180) / Math.PI;
-                rulerDragRef.current = {
-                  mode: "rotate",
-                  startAngle: rulerAngle,
-                  startPointerAngle: pointerAngle,
-                };
-                e.preventDefault();
-              }}
-            />
-            <canvas
-              ref={canvasRef}
-              className="block h-full w-full touch-none select-none"
-              style={{
-                touchAction: "none",
-                WebkitUserSelect: "none",
-                WebkitTouchCallout: "none",
-                cursor:
-                  tool === "eraser"
-                    ? "cell"
-                    : tool === "lasso"
-                      ? "crosshair"
-                      : tool === "ruler"
-                        ? "grab"
-                        : "crosshair",
-              }}
-              onPointerDown={onPointerDown}
-              onPointerMove={onPointerMove}
-              onPointerUp={onPointerUp}
-              onPointerCancel={onPointerUp}
-              onPointerLeave={onPointerUp}
-            />
-              </div>
-            </div>
-          </div>
-        ) : (
-        <div
-          ref={wrapperRef}
-          className={cn(
-            "relative h-full w-full overflow-hidden",
-            edgeToEdgePaper
-              ? "mx-2 mb-2 rounded-lg border border-border/40 shadow-sm"
-              : "rounded-lg border shadow-sm sm:rounded-xl",
-            isNightMode ? "bg-black" : "bg-white",
-            !edgeToEdgePaper && (isNightMode ? "border-white/10" : "border-border/60"),
-          )}
-          style={{
-            WebkitUserSelect: "none",
-            WebkitTouchCallout: "none",
-            touchAction: "none",
-            overscrollBehavior: "none",
-          }}
-          onTouchStart={handleWrapTouchStart}
-          onTouchMove={handleWrapTouchMove}
-          onTouchEnd={handleWrapTouchEnd}
-          onTouchCancel={handleWrapTouchEnd}
-        >
-          <div
-            ref={transformRef}
-            className="relative h-full w-full"
-            style={{
-              transform: `translate(${viewPan.x}px, ${viewPan.y}px) scale(${viewScale})`,
-              transformOrigin: "0 0",
-            }}
-          >
-            <SketchRulerOverlay
-              visible={rulerVisible}
-              centerX={rulerCenter.x}
-              centerY={rulerCenter.y}
-              angleDeg={rulerAngle}
-              lengthPx={rulerLength}
-              isNightMode={isNightMode}
-              onPointerDown={(e) => {
-                const wrap = wrapperRef.current;
-                if (!wrap) return;
-                const rect = wrap.getBoundingClientRect();
-                rulerDragRef.current = { mode: "move" };
-                setRulerCenter({
-                  x: e.clientX - rect.left,
-                  y: e.clientY - rect.top,
-                });
-                e.preventDefault();
-              }}
-              onRotatePointerDown={(e) => {
-                const wrap = wrapperRef.current;
-                if (!wrap) return;
-                const rect = wrap.getBoundingClientRect();
-                const cx = rulerCenter.x + rect.left;
-                const cy = rulerCenter.y + rect.top;
-                const pointerAngle =
-                  (Math.atan2(e.clientY - cy, e.clientX - cx) * 180) / Math.PI;
-                rulerDragRef.current = {
-                  mode: "rotate",
-                  startAngle: rulerAngle,
-                  startPointerAngle: pointerAngle,
-                };
-                e.preventDefault();
-              }}
-            />
-            <canvas
-              ref={canvasRef}
-              className="block h-full w-full touch-none select-none"
-              style={{
-                touchAction: "none",
-                WebkitUserSelect: "none",
-                WebkitTouchCallout: "none",
-                cursor:
-                  tool === "eraser"
-                    ? "cell"
-                    : tool === "lasso"
-                      ? "crosshair"
-                      : tool === "ruler"
-                        ? "grab"
-                        : "crosshair",
-              }}
-              onPointerDown={onPointerDown}
-              onPointerMove={onPointerMove}
-              onPointerUp={onPointerUp}
-              onPointerCancel={onPointerUp}
-              onPointerLeave={onPointerUp}
-            />
-          </div>
-        </div>
-        )}
-        </div>
+        /></fieldset> : null}
+        {loadingNotebook ? <div role="status" className="absolute inset-0 grid place-items-center bg-[#fff9c4]/80"><span className="flex items-center gap-2 rounded-full bg-white/85 px-5 py-3 text-sm shadow-sm"><Loader2 className="h-4 w-4 animate-spin" />Opening notepad…</span></div> : null}
+        {notebookError ? <div role="alert" className="absolute inset-x-4 top-20 mx-auto max-w-md rounded-2xl bg-white/95 p-4 text-sm shadow-lg">{notebookError}</div> : null}
       </div>
-
-      {!isInline ? (
-      <footer className={cn("hidden flex-shrink-0 items-center justify-between gap-3 border-t px-4 py-2 text-[11px]", !tabletPortrait && "sm:flex", isNightMode ? "border-white/10 bg-slate-950/90 text-slate-400" : "border-border/50 bg-white/90 text-muted-foreground")}>
-        <span className="inline-flex items-center gap-1">
-          <Trash2 className="h-3 w-3" />
-          {draftKey || onUnsavedExit
-            ? "Your strokes are kept — use Save handwritten to attach, or reopen to continue drawing"
-            : "Closing without saving discards the handwritten note"}
-        </span>
-        <span className="hidden sm:inline tabular-nums">
-          Ctrl/⌘ Z undo · ⇧ Ctrl/⌘ Z redo · After save, this can be transcribed into your entry
-        </span>
-      </footer>
-      ) : null}
     </div>
   );
+  return isInline ? surface : createPortal(surface, document.body);
 }

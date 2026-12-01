@@ -60,7 +60,10 @@ import { DictateButton, type DictateButtonHandle } from "@/components/journal/Di
 import { mergeDictatedText } from "@/hooks/useSpeechDictation";
 import { useDictationAutoFormat } from "@/hooks/useDictationAutoFormat";
 import SketchPad from "@/components/journal/SketchPad";
-import { JournalSketchInline, partitionJournalPhotos } from "@/components/journal/JournalSketchInline";
+import { JournalSketchInline, partitionJournalPhotos, type JournalSketchPhoto } from "@/components/journal/JournalSketchInline";
+import { useJournalNotepadSource } from "@/hooks/useJournalNotepadSource";
+import { pendingJournalSketchKey } from "@/lib/journal/pendingJournalSketch";
+import { refreshedSketchPreviewUrl } from "@/lib/journal/sketchAsset";
 import { autosaveSketchPhoto } from "@/lib/journal/sketchPhotos";
 import { upsertSketchAndTranscribe } from "@/lib/journal/sketchTranscription";
 import { suggestJournalEntryTitle } from "@/lib/journal/suggestTitle";
@@ -166,6 +169,11 @@ export default function EntryEditorPane({
     useJournalCaptionPreview(user?.id && entryId ? `${user.id}:${entryId}` : null, entry?.body ?? "",
       entry?.id === entryId && journalCloudAiAllowed(entry));
   const [sketchOpen, setSketchOpen] = useState(false);
+  const { notepadSource, chooseNotepadSource } = useJournalNotepadSource(partitionJournalPhotos(photos).sketches);
+  const openNotepad = useCallback(async (sketch?: JournalSketchPhoto) => {
+    dictateRef.current?.stop();
+    if (await chooseNotepadSource(sketch)) setSketchOpen(true);
+  }, [chooseNotepadSource]);
   const [replyWithAi, setReplyWithAi] = useState(false);
   const [chatDraft, setChatDraft] = useState("");
   const [includeGeneral, setIncludeGeneral] = useState(readJournalChatIncludeGeneralDefault);
@@ -210,6 +218,7 @@ export default function EntryEditorPane({
   const applySketchUpload = useCallback(
     async (entryId: string, upload: { storage_path: string; photo_id: string | null }) => {
       const urls = await getSignedPhotoUrls([upload.storage_path]);
+      if (entryRef.current?.id !== entryId) return;
       setPhotos((prev) => {
         const rest = prev.filter((p) => p.storage_path !== upload.storage_path);
         return [
@@ -217,7 +226,7 @@ export default function EntryEditorPane({
           {
             id: upload.photo_id ?? `sketch-${entryId}`,
             storage_path: upload.storage_path,
-            url: urls[upload.storage_path],
+            url: refreshedSketchPreviewUrl(urls[upload.storage_path]),
           },
         ];
       });
@@ -1148,7 +1157,7 @@ export default function EntryEditorPane({
             onVideoSaved={handleVideoSaved}
           />
         ) : null}
-        <TBtn title="Handwritten" onClick={() => { dictateRef.current?.stop(); setSketchOpen(true); }}>
+        <TBtn title="Notepad" onClick={() => openNotepad()}>
           <PenLine className="w-4 h-4" />
         </TBtn>
         <TBtn title="Tags" onClick={() => setShowMeta(true)}><Tag className="w-4 h-4" /></TBtn>
@@ -1400,10 +1409,7 @@ export default function EntryEditorPane({
                 <JournalSketchInline
                   sketches={sketchPhotos}
                   className="my-4"
-                  onOpenSketch={() => {
-                    dictateRef.current?.stop();
-                    setSketchOpen(true);
-                  }}
+                  onOpenSketch={openNotepad}
                   onRemove={removePhoto}
                 />
               ) : null}
@@ -1544,10 +1550,7 @@ export default function EntryEditorPane({
               aiBusy={aiBusy}
               rounded="card"
               onAttachPhotos={() => fileInputRef.current?.click()}
-              onHandwritten={() => {
-                dictateRef.current?.stop();
-                setSketchOpen(true);
-              }}
+              onHandwritten={() => openNotepad()}
               includeGeneral={includeGeneral}
               onIncludeGeneralChange={setIncludeGeneral}
               responseDepth={responseDepth}
@@ -1582,18 +1585,25 @@ export default function EntryEditorPane({
       <SketchPad
         open={sketchOpen}
         onClose={() => setSketchOpen(false)}
-        draftKey={entry ? `entry:${entry.id}` : undefined}
+        draftKey={`${pendingJournalSketchKey(user?.id, entry.id)}${notepadSource?.storage_path ? `:${notepadSource.storage_path}` : ""}`}
+        clearDraftOnSave
+        backgroundImageUrl={notepadSource?.url}
+        defaultTool="fineline"
+        defaultColor="#000000"
+        defaultSize={4}
+        defaultToolbarCollapsed
+        toolbarPlacement="bottom"
         onAutosave={
           user && entry
             ? async (file) => {
-                const upload = await autosaveSketchPhoto(user.id, entry.id, file);
+                const upload = await autosaveSketchPhoto(user.id, entry.id, file, notepadSource?.storage_path || undefined);
                 await applySketchUpload(entry.id, upload);
                 onChanged();
               }
             : undefined
         }
         onSave={async (file) => {
-          if (!user || !entry) return;
+          if (!user || !entry) throw new Error("Sign in and reopen this journal entry to save your notepad.");
           toast({ title: "Reading your handwritten note…", description: "AI is transcribing your handwriting." });
           pendingSaveRef.current = {};
           if (saveTimer.current) {
@@ -1601,7 +1611,7 @@ export default function EntryEditorPane({
             saveTimer.current = null;
           }
           saveGenerationRef.current += 1;
-          const result = await upsertSketchAndTranscribe(user.id, entry.id, file);
+          const result = await upsertSketchAndTranscribe(user.id, entry.id, file, notepadSource?.storage_path || undefined);
           await applySketchUpload(entry.id, result);
           if (result.ok === false) {
             toast({
@@ -1612,7 +1622,7 @@ export default function EntryEditorPane({
             return;
           }
           if (result.skipped) {
-            toast({ title: "Handwritten note saved", description: "This handwritten note was already transcribed." });
+            toast({ title: "Notepad saved", description: "This notepad was already transcribed." });
             onChanged();
             return;
           }

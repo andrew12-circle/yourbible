@@ -2,6 +2,7 @@
 
 import { normalizeInkDrawTool } from "@/lib/ink/toolPresets";
 import type { InkDrawTool, InkTool } from "@/lib/ink/types";
+import { validateSketchNotebook, type SketchNotebookDocument } from "@/lib/journal/sketchNotebook";
 
 export type SketchDraftStroke = {
   tool: InkDrawTool | "pen";
@@ -29,6 +30,8 @@ export type SketchDraftV2 = {
   tool: InkTool;
   rulerVisible?: boolean;
   rulerAngle?: number;
+  /** All pages, including their editable strokes, for notepad draft recovery. */
+  notebook?: SketchNotebookDocument;
   updatedAt: string;
 };
 
@@ -68,6 +71,7 @@ export function loadSketchDraft(key: string): SketchDraftV2 | null {
         strokes: normalizeStrokes(parsed.strokes),
         paper: normalizeSketchDraftPaper(parsed.paper),
         tool: parsed.tool ?? "fountain",
+        notebook: parsed.notebook ? validateSketchNotebook(parsed.notebook) ?? undefined : undefined,
       };
     }
     return {
