@@ -1,4 +1,5 @@
-import { drawFountainStroke } from "@/lib/ink/fountainStroke";
+import { drawFountainStroke, fountainPressureCurve } from "@/lib/ink/fountainStroke";
+import { drawRefinedInk, isRefinableTool } from "@/lib/ink/premiumHandwriting";
 import { isHandwritingCorner, smoothHandwritingPoints } from "@/lib/ink/handwritingSmoothing";
 import { INK_TOOL_PRESETS, normalizeInkDrawTool } from "@/lib/ink/toolPresets";
 import type { InkPoint, InkStroke } from "@/lib/ink/types";
@@ -33,6 +34,20 @@ export function drawStroke(
   },
 ) {
   const tool = normalizeInkDrawTool(stroke.tool);
+  // Opt-in per stroke, preserving the appearance of all existing notebooks and reader ink.
+  if (opts?.smoothHandwriting && stroke.refinement !== undefined && isRefinableTool(tool)) {
+    const preset = INK_TOOL_PRESETS[tool];
+    const color = opts.colorForStroke?.(stroke.color) ?? hexWithAlpha(stroke.color, (opts.penOpacity ?? 1) * preset.opacity);
+    drawRefinedInk(ctx, stroke, stroke.refinement, (point) => {
+      const pressure = Math.max(0, Math.min(1, point.p));
+      const width = tool === "fountain"
+        ? stroke.size * (preset.pressureRange.min + (preset.pressureRange.max - preset.pressureRange.min) * fountainPressureCurve(pressure))
+        : strokeWidth(stroke, pressure);
+      // Only the pencil shades wider at an oblique angle; fineliners stay crisp.
+      return tool === "pencil" && point.tilt !== undefined ? width * (1 + Math.min(80, point.tilt) / 160) : width;
+    }, color);
+    return;
+  }
   const smoothHandwriting = opts?.smoothHandwriting && tool !== "eraser" && tool !== "highlighter";
   const normalized: InkStroke = {
     ...stroke,
