@@ -47,9 +47,12 @@ export function TodayAssignmentPanel({ assignment, onChange, scriptureReflection
   ].filter((item): item is { label: string; text: string } => Boolean(item));
   return <section className="space-y-5" aria-label="Today's assignment">
     <div className="morning-panel-heading"><span className="morning-icon-bubble" data-tone="violet"><Target aria-hidden="true" /></span><div>
-      <h2>Turn the morning into a day.</h2>
-      <p>Look back at what surfaced in worship, gratitude, Scripture, prayer, vision, and your goals. Then decide what faithfulness looks like before the day gets noisy.</p>
+      <h2>Carry your morning into today.</h2>
+      <p>Choose the one thing that matters most.</p>
     </div></div>
+    <div className="morning-assignment-field" data-field="mustDo">
+      <MorningVoiceField value={assignment.mustDo} onChange={(value) => onChange({ mustDo: value })} label="The one thing" placeholder="What matters most today?" multiline rows={3} />
+    </div>
     {foundation?.action.trim() && <div className="space-y-3 rounded-xl border border-primary/20 bg-primary/5 p-4">
       <h3 className="text-base font-semibold">Remember → imagine → act</h3>
       <p className="text-base leading-relaxed">{foundation.action}</p>
@@ -66,18 +69,17 @@ export function TodayAssignmentPanel({ assignment, onChange, scriptureReflection
       }}>{alreadyIncluded ? "Included in today's assignment" : "Add to today's assignment"}</Button>
       <p className="text-xs text-muted-foreground">An action you chose—not a prediction or a claim of divine instruction. Existing assignments stay intact.</p>
     </div>}
-    {cues.length > 0 && <details className="rounded-xl border border-border/60 bg-muted/20 p-4" open>
+    {cues.length > 0 && <details className="rounded-xl border border-border/60 bg-muted/20 p-4">
       <summary className="min-h-11 cursor-pointer text-sm font-medium">What surfaced this morning</summary>
       <div className="mt-2 space-y-3">{cues.map((cue) => <div key={cue.label} className="text-sm leading-relaxed"><span className="font-medium text-foreground">{cue.label}: </span><span className="text-muted-foreground">{cue.text}</span></div>)}</div>
     </details>}
-    <div className="morning-assignment-fields">{DAILY_ASSIGNMENT_FIELDS.map((field) => {
+    <div className="morning-assignment-fields">{DAILY_ASSIGNMENT_FIELDS.filter((field) => field.key !== "mustDo").map((field) => {
       const Icon = fieldIcons[field.key];
       return <div key={field.key} className="morning-assignment-field" data-field={field.key}>
         <label className={cn(lh.label, "mb-1")}><span className="morning-icon-bubble"><Icon aria-hidden="true" /></span>{field.label}</label>
-        <MorningVoiceField value={assignment[field.key]} onChange={(value) => onChange({ [field.key]: value })} label={field.label} placeholder={field.placeholder} multiline={field.key === "mustDo" || field.key === "avoid"} rows={2} />
+        <MorningVoiceField value={assignment[field.key]} onChange={(value) => onChange({ [field.key]: value })} label={field.label} placeholder={field.placeholder} multiline={field.key === "avoid"} rows={2} />
       </div>;
     })}</div>
-    {assignment.mustDo.trim() && <div className="rounded-xl border border-foreground/10 bg-foreground/[0.03] p-4"><p className={cn(lh.labelUpper, "mb-1")}>Your anchor for today</p><p className="text-lg font-semibold leading-snug">{assignment.mustDo}</p>{assignment.avoid.trim() && <p className="mt-2 text-sm text-muted-foreground">Protect it from: {assignment.avoid}</p>}</div>}
     <p className="text-xs leading-relaxed text-muted-foreground">This is not a second to-do list. It is the small set of actions that best carries this morning into the rest of today.</p>
   </section>;
 }
