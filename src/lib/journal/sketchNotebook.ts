@@ -89,9 +89,11 @@ export function validateSketchNotebook(value: unknown): SketchNotebookDocument |
           !boundedNumber(point.y, -MAX_POINT_COORDINATE, MAX_POINT_COORDINATE) ||
           !boundedNumber(point.p, 0, 1) ||
           (point.tilt !== undefined && !boundedNumber(point.tilt, 0, 90))) return null;
+        if (isHandwritingAlignment(handwritingAlignment) &&
+          Math.abs((point.y - handwritingAlignment.anchorY) * (handwritingAlignment.scaleY - 1) + handwritingAlignment.offsetY) > 3.000001) return null;
         normalizedPoints.push({ x: point.x, y: point.y, p: point.p, ...(typeof point.tilt === "number" ? { tilt: point.tilt } : {}) });
       }
-      normalizedStrokes.push({ tool: tool as InkDrawTool, color, size, points: normalizedPoints, ...(isHandwritingRefinement(refinement) ? { refinement } : {}), ...(isHandwritingAlignment(handwritingAlignment) ? { handwritingAlignment } : {}) });
+      normalizedStrokes.push({ tool: tool as InkDrawTool, color, size, points: normalizedPoints, ...(isHandwritingRefinement(refinement) ? { refinement } : {}), ...(isHandwritingAlignment(handwritingAlignment) ? { handwritingAlignment: { anchorY: handwritingAlignment.anchorY, scaleY: handwritingAlignment.scaleY, offsetY: handwritingAlignment.offsetY } } : {}) });
     }
 
     pages.push({

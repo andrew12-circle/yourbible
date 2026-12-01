@@ -439,6 +439,35 @@ describe("SketchPad", () => {
     expect(points?.map(p => p.x)).toEqual([100, 105]);
   });
 
+  it("aligns completed neighboring letter shapes and saves the original samples", async () => {
+    const onSave = vi.fn();
+    render(<SketchPad open onClose={vi.fn()} onSave={onSave} />);
+    const canvas = screen.getByLabelText("Notepad writing surface");
+    const writeLetter = (x: number, bottom: number, height: number) => {
+      const coords = [[x+5,bottom-height],[x,bottom-height/2],[x+5,bottom],[x+10,bottom-height/2],[x+5,bottom-height]];
+      act(() => coords.forEach(([clientX,clientY], i) => {
+        const event = new Event(i === 0 ? "pointerdown" : "pointermove", { bubbles: true, cancelable: true });
+        Object.assign(event, { clientX, clientY, pointerType:"pen", pointerId:1, pressure:0.5 });
+        canvas.dispatchEvent(event);
+      }));
+      act(() => {
+        const up = new Event("pointerup", { bubbles:true,cancelable:true });
+        Object.assign(up, {pointerId:1,pointerType:"pen"});
+        canvas.dispatchEvent(up);
+      });
+    };
+    writeLetter(100,100,18);
+    writeLetter(115,100,18);
+    writeLetter(130,100,18);
+    writeLetter(145,104,20);
+    fireEvent.click(notepadAction("Save notepad"));
+    await vi.waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+    const strokes = (await decodeNotebookPng(onSave.mock.calls[0][0]))?.pages[0].strokes;
+    expect(strokes).toHaveLength(4);
+    expect(strokes?.[3].handwritingAlignment?.offsetY).toBeLessThan(0);
+    expect(Math.max(...(strokes?.[3].points ?? []).map(p => p.y))).toBe(104);
+  });
+
   it("persists refinement per stroke and retains raw points after restoring the last stroke", async () => {
     const onSave = vi.fn();
     render(<SketchPad open onClose={vi.fn()} onSave={onSave} />);
