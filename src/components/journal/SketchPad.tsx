@@ -170,6 +170,7 @@ export default function SketchPad({
 
   useEffect(() => {
     if (!open || !actionsOpen) return;
+    actionsButtonRef.current?.focus({ preventScroll: true });
     const outside = (event: PointerEvent) => {
       const target = event.target;
       if (target instanceof Node && !actionsButtonRef.current?.contains(target) && !actionsPanelRef.current?.contains(target)) {
@@ -1068,7 +1069,6 @@ export default function SketchPad({
   const canSave = !loadingNotebook && !notebookError && (hasChanges || hasStrokes || notebookHasContent(notebookRef.current));
   const inkToolsAvailable = !loadingNotebook && !notebookError;
   const pageActionsDisabled = saving || !inkToolsAvailable;
-  const menuAboveTopDock = inkToolsAvailable && !toolbarCollapsed && toolbarPlacement === "top";
   const actionClass = "flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-35";
   const actionsTrigger = (
     <button
@@ -1078,7 +1078,11 @@ export default function SketchPad({
       aria-expanded={actionsOpen}
       aria-controls={actionsOpen ? actionsId : undefined}
       title="Notepad menu"
-      onClick={() => setActionsOpen((value) => !value)}
+      onClick={() => {
+        // Keep the menu above the compact dock, even when the full tools wrap.
+        setToolbarCollapsed(true);
+        setActionsOpen((value) => !value);
+      }}
       className={cn(
         "pointer-events-auto grid h-12 w-12 shrink-0 place-items-center rounded-full border border-white/90 bg-white/85 text-slate-700 shadow-md backdrop-blur-[32px] transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500",
         actionsOpen && "ring-2 ring-[#3676B4]/70",
@@ -1114,11 +1118,7 @@ export default function SketchPad({
       ) : null}
       {actionsOpen ? (
         <div
-          className={cn(
-            "pointer-events-none absolute inset-x-0 z-[60] flex px-3",
-            menuAboveTopDock ? "top-24 bottom-2 items-start" : "top-2 items-end",
-            !menuAboveTopDock && (inkToolsAvailable && !toolbarCollapsed ? "bottom-[calc(env(safe-area-inset-bottom,0px)+6rem)]" : "bottom-[calc(env(safe-area-inset-bottom,0px)+4.25rem)]"),
-          )}
+          className="pointer-events-none absolute inset-x-0 top-2 bottom-[calc(env(safe-area-inset-bottom,0px)+4.25rem)] z-[60] flex items-end px-[max(0.75rem,env(safe-area-inset-left,0px))]"
         >
           <div
             ref={actionsPanelRef}
@@ -1207,7 +1207,10 @@ export default function SketchPad({
         {!loadingNotebook && !notebookError ? <fieldset disabled={saving} className="contents"><SketchInkToolbar
           isNightMode={false}
           collapsed={toolbarCollapsed}
-          onCollapsedChange={setToolbarCollapsed}
+          onCollapsedChange={(collapsed) => {
+            setToolbarCollapsed(collapsed);
+            if (!collapsed) setActionsOpen(false);
+          }}
           tabletPortrait={tabletPortrait}
           collapsedAnchor="start"
           floatOverPaper

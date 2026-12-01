@@ -33,7 +33,7 @@ export function SketchToolIcon({
   const accent =
     accentColor ??
     (tool === "fineline"
-      ? "#007AFF"
+      ? "#202124"
       : tool === "marker"
         ? "#FF3B30"
         : tool === "fountain"

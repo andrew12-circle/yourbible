@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ComponentProps } from "react";
 import SketchInkToolbar from "./SketchInkToolbar";
@@ -76,6 +76,24 @@ describe("notepad quick tools", () => {
     expect(props.onToolChange).toHaveBeenCalledWith("marker");
     expect(props.onSizeChange).not.toHaveBeenCalled();
     expect(props.onColorChange).not.toHaveBeenCalled();
+  });
+
+  it("exposes every notepad drawing tool without any scrolling controls in compact or full layouts", () => {
+    const props = toolbarProps();
+    const { rerender } = render(<SketchInkToolbar {...props} collapsed={false} />);
+    for (const compactInkLayout of [false, true]) {
+      rerender(<SketchInkToolbar {...props} collapsed={false} compactInkLayout={compactInkLayout} />);
+      const toolbar = screen.getByRole("toolbar", { name: "Handwritten markup tools" });
+      const tools = within(toolbar).getByRole("group", { name: "Drawing tools" });
+      const expected = ["Fine tip", "Pen", "Marker", "Pencil", "Highlighter", "Eraser", "Ruler", "Lasso"];
+      expect(within(tools).getAllByRole("button")).toHaveLength(expected.length);
+      for (const name of expected) expect(within(tools).getByRole("button", { name })).toBeVisible();
+      expect(within(toolbar).queryByRole("button", { name: /scroll tools/i })).not.toBeInTheDocument();
+      expect(toolbar.querySelector(".overflow-x-auto, .ink-toolbar-scroll")).toBeNull();
+      expect(tools).toHaveClass("flex-wrap");
+      fireEvent.click(within(tools).getByRole("button", { name: "Lasso" }));
+      expect(props.onToolChange).toHaveBeenLastCalledWith("lasso");
+    }
   });
 
   it("keeps the reader's single collapsed button and existing preset selection", () => {

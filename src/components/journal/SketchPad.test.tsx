@@ -194,6 +194,9 @@ describe("SketchPad", () => {
     expect(trigger).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(screen.getByRole("button", { name: "Show markup tools" }));
     expect(screen.getByRole("toolbar", { name: "Handwritten markup tools" })).toContainElement(screen.getByRole("button", { name: "Notepad menu" }));
+    openNotepadMenu();
+    expect(screen.getByRole("toolbar", { name: "Notepad quick tools" })).toContainElement(screen.getByRole("button", { name: "Notepad menu" }));
+    expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
   });
 
   it("shows docked markup toolbar with pen variants", () => {
