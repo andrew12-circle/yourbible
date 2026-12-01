@@ -1,7 +1,7 @@
 import { JournalMediaRetry } from "./JournalMediaRetry";
 import { useJournalListController } from "@/hooks/useJournalListController";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { List, Image as ImgIcon, Calendar, Search, X, Plus, RefreshCw, MessageCircle, Loader2 } from "lucide-react";
+import { List, Image as ImgIcon, Calendar, Search, X, Plus, RefreshCw, MessageCircle, Loader2, PenLine } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { Input } from "@/components/ui/input";
 import EntryListMediaThumbnail from "@/components/journal/EntryListMediaThumbnail";
@@ -45,6 +45,7 @@ export default function EntryListPane({
   selectedId,
   onSelect,
   onNew,
+  onNewHandwritten,
   onDeleted,
   reloadKey,
   entryKindFilter,
@@ -55,6 +56,7 @@ export default function EntryListPane({
   selectedId: string | null;
   onSelect: (id: string, entryKind?: string | null) => void;
   onNew: () => void;
+  onNewHandwritten?: () => void;
   onDeleted?: (id: string) => void;
   reloadKey?: number;
   /** When set, only entries of this faith-journal kind (still respects journalId when set). */
@@ -173,6 +175,8 @@ export default function EntryListPane({
         >
           <RefreshCw className="w-4 h-4" />
         </button>
+        {onNewHandwritten ? <button type="button" onClick={onNewHandwritten}
+          title="New handwritten entry" aria-label="New handwritten entry" className="p-1.5 rounded-md hover:bg-muted text-primary"><PenLine className="h-4 w-4"/></button> : null}
         <button
           type="button"
           onClick={onNew}

@@ -367,7 +367,7 @@ export default function JournalEntryPage() {
                 <JournalSketchInline
                   sketches={sketches}
                   className="mb-3"
-                  onOpenSketch={() => navigate(`/journal/${entry.id}/edit`)}
+                  onOpenSketch={note => navigate(cloudAiAllowed ? "/journal/notes?notepad="+encodeURIComponent(note.id) : `/journal/${entry.id}/edit`)}
                 />
                 {needsSketchTranscription ? (
                   <div className="mb-5 flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-primary/30 bg-primary/5 px-3 py-2.5 text-sm">

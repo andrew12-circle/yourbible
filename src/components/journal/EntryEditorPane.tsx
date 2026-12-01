@@ -67,7 +67,7 @@ import { refreshedSketchPreviewUrl } from "@/lib/journal/sketchAsset";
 import { autosaveSketchPhoto } from "@/lib/journal/sketchPhotos";
 import { savePendingJournalSketch, clearPendingJournalSketch } from "@/lib/journal/pendingJournalSketch";
 import { suggestJournalEntryTitle } from "@/lib/journal/suggestTitle";
-import { entryFallbackTitle, shouldSuggestJournalTitle } from "@/lib/journal/entryDisplay";
+import { entryFallbackTitle, isFailedHandwritingTitle, stripFailedSketchTranscription, shouldSuggestJournalTitle } from "@/lib/journal/entryDisplay";
 import {
   transcribeEntrySketchPaths,
 } from "@/lib/journal/sketchTranscription";
@@ -1131,6 +1131,9 @@ export default function EntryEditorPane({
         <TBtn title="New notepad" onClick={() => openNotepad()}>
           <PenLine className="w-4 h-4" />
         </TBtn>
+        {cloudAiAllowed ? <TBtn title="Attach existing notepad" onClick={()=>navigate("/journal/notes?attachTo="+entry.id)}>
+          <Link2 className="w-4 h-4"/>
+        </TBtn> : null}
         <TBtn title="Tags" onClick={() => setShowMeta(true)}><Tag className="w-4 h-4" /></TBtn>
         <TBtn
           title={inlineChatMode ? "Back to writing" : reflectionMode ? "Talk with My AI about this entry" : "Chat with AI"}
@@ -1190,7 +1193,7 @@ export default function EntryEditorPane({
             data-journal-title
             onPointerDown={(e) => e.stopPropagation()}
           >
-            {!entry.title?.trim() ? (
+            {!entry.title?.trim() || isFailedHandwritingTitle(entry.title) ? (
               <span
                 aria-hidden
                 className={cn(
@@ -1198,11 +1201,11 @@ export default function EntryEditorPane({
                   "pointer-events-none absolute inset-x-0 top-2 z-0 text-muted-foreground/50",
                 )}
               >
-                Title
+                {sketchPhotos.length ? "Notepad" : "Title"}
               </span>
             ) : null}
             <PrivacyBlurInput
-              value={entry.title ?? ""}
+              value={isFailedHandwritingTitle(entry.title) ? "" : entry.title ?? ""}
               onChange={(e) => {
                 videoAutoTitle.markTitleEdited();
                 queueSave({ title: e.target.value });
@@ -1384,6 +1387,11 @@ export default function EntryEditorPane({
                   onRemove={removePhoto}
                 />
               ) : null}
+              {!inlineChatMode && sketchPhotos.length > 0 && (isFailedHandwritingTitle(entry.title) || stripFailedSketchTranscription(entry.body) !== entry.body.trimEnd()) ? (
+                <button type="button" className="mb-3 text-xs text-primary hover:underline" onClick={()=>{
+                  queueSave({body:stripFailedSketchTranscription(entry.body),...(isFailedHandwritingTitle(entry.title)?{title:null}:{})});
+                }}>Remove failed AI transcription (keep handwriting)</button>
+              ) : null}
               {!inlineChatMode && sketchPhotos.length > 0 && cloudAiAllowed ? (
                 <button type="button" className="mb-4 text-xs font-medium text-primary hover:underline disabled:opacity-50"
                   disabled={transcribingSketch} onClick={() => void transcribeNotepad()}>
@@ -1418,7 +1426,7 @@ export default function EntryEditorPane({
             </>
           )}
 
-          {!inlineChatMode && entry.id && (!plainWriteLayout || bodyFocused) ? (
+          {!inlineChatMode && entry.id ? (
             <EntryLinksPanel
               entryId={entry.id}
               reloadKey={linksReloadKey}

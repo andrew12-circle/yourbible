@@ -24,6 +24,8 @@ import {
   pickDefaultJournalId,
 } from "@/lib/journal/journals";
 import { getNotesJournalId, isNotesJournal } from "@/lib/journal/notesJournal";
+import { journalHandwritingHref } from "@/lib/journal/notepadIdentity";
+import { useJournalVaultStore } from "@/stores/journalVaultStore";
 import { scheduleEntryContextEnrichment } from "@/lib/journal/context";
 import { insertJournalEntry } from "@/lib/journal/journalEntryDb";
 import {
@@ -55,6 +57,7 @@ export default function JournalPage() {
   const journalId = params.journalId ?? null;
   const entryId = params.entryId ?? null;
   const isDesktop = useIsDesktop();
+  const protectedCapture = useJournalVaultStore(s=>s.e2eEnabled || Boolean(journalId && s.e2eRequiredJournalIds.has(journalId)));
   const notesMode = searchParams.get("notes") === "1";
 
   // Desktop: 3-pane shell
@@ -161,6 +164,7 @@ export default function JournalPage() {
               headingLabel={activeJournal?.name ?? "All entries"}
               onSelect={selectEntry}
               onNew={createNew}
+              onNewHandwritten={protectedCapture ? undefined : ()=>navigate(journalHandwritingHref(journalId))}
               onDeleted={() => {
                 setReloadKey((k) => k + 1);
                 navigate(journalId ? `/journal/j/${journalId}` : "/journal");
@@ -278,7 +282,7 @@ function MobileJournalList({
   const notesReturnTo = "/journal/notes";
   const composeHref = useCallback(
     (capture?: "video" | "dictate") => {
-      const next = new URLSearchParams();
+      const next = new URLSearchParams({ fresh: "1" });
       if (journalId) next.set("journalId", journalId);
       if (notesMode) next.set("returnTo", notesReturnTo);
       if (capture) next.set("capture", capture);
@@ -357,7 +361,11 @@ function MobileJournalList({
 
   return (
     <JournalShell journalId={journalId} activeTab="list" totalCount={entries.length} subtitle={JOURNAL_PURPOSE}>
-      <div className="grid grid-cols-3 gap-2 px-5 pt-3">
+      <div className="grid grid-cols-2 gap-2 px-5 pt-3 sm:grid-cols-4">
+        <button type="button" onClick={()=>navigate(notesMode?"/journal/notes?capture=handwritten":journalHandwritingHref(journalId))}
+          className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#fff9c4] px-2 text-sm font-semibold text-slate-800 shadow-sm">
+          <PenLine className="h-5 w-5" aria-hidden/> Handwritten
+        </button>
         <button
           type="button"
           onClick={() => navigate(composeHref("video"))}
@@ -370,7 +378,7 @@ function MobileJournalList({
           onClick={() => navigate(composeHref())}
           className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-border bg-card px-2 text-sm font-semibold active:bg-muted"
         >
-          <PenLine className="h-5 w-5" aria-hidden /> Write
+          <PenLine className="h-5 w-5" aria-hidden /> Typed
         </button>
         <button
           type="button"
