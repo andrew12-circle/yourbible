@@ -421,6 +421,24 @@ describe("SketchPad", () => {
     expect(screen.getByRole("button", { name: "Color Blue" })).toHaveAttribute("aria-pressed", "true");
   });
 
+  it("persists refinement per stroke and retains raw points after restoring the last stroke", async () => {
+    const onSave = vi.fn();
+    render(<SketchPad open onClose={vi.fn()} onSave={onSave} />);
+    openNotepadMenu();
+    expect(screen.getByRole("button", { name: "Natural" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Enhanced" }));
+    fireEvent.click(screen.getByRole("button", { name: "Notepad menu" }));
+    writeStroke(100, 120);
+    writeStroke(200, 220);
+    openNotepadMenu();
+    fireEvent.click(screen.getByRole("button", { name: "Restore last stroke shape" }));
+    fireEvent.click(notepadAction("Save notepad"));
+    await vi.waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+    const strokes = (await decodeNotebookPng(onSave.mock.calls[0][0]))?.pages[0].strokes;
+    expect(strokes?.map(s => s.refinement)).toEqual(["enhanced", "off"]);
+    expect(strokes?.[1].points[0]).toMatchObject({ x: 200, y: 220 });
+  });
+
   it("keeps pages separate through navigation and exports all editable pages from a blank last page", async () => {
     const onSave = vi.fn();
     render(<SketchPad open onClose={vi.fn()} onSave={onSave} draftKey="multipage" />);

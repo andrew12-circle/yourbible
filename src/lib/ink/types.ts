@@ -13,11 +13,16 @@ export type InkTool = InkDrawTool | "ruler" | "lasso";
 /** @deprecated Use InkDrawTool — kept for older saved strokes. */
 export type LegacyInkTool = "pen" | "eraser";
 
+/** Optional journal-only refinement; absent means legacy rendering. */
+export type HandwritingRefinement = "off" | "subtle" | "natural" | "enhanced";
+
 export type InkPoint = {
   x: number;
   y: number;
   /** 0..1 normalized pressure; 0.5 when unknown. */
   p: number;
+  /** Stylus inclination in degrees (0 is upright), when reported. */
+  tilt?: number;
 };
 
 export type InkStroke = {
@@ -25,6 +30,7 @@ export type InkStroke = {
   color: string;
   size: number;
   points: InkPoint[];
+  refinement?: HandwritingRefinement;
 };
 
 /** Strokes stored in DB/localStorage — coordinates normalized 0..1. */

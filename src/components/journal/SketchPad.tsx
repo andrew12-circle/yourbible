@@ -18,7 +18,8 @@ import { getSketchPenColors } from "@/lib/journal/sketchInkColors";
 import { rulerSpanLength } from "@/lib/journal/sketchRuler";
 import { canvasBackground, drawPaper, drawStroke } from "@/lib/journal/sketchCanvasDraw";
 import { INK_TOOL_PRESETS, normalizeInkDrawTool } from "@/lib/ink/toolPresets";
-import type { InkDrawTool, InkStroke, InkTool } from "@/lib/ink/types";
+import type { HandwritingRefinement, InkDrawTool, InkStroke, InkTool } from "@/lib/ink/types";
+import { HANDWRITING_LEVELS, isRefinableTool, loadHandwritingRefinement, previewPredictedInk, saveHandwritingRefinement } from "@/lib/ink/premiumHandwriting";
 import { cn } from "@/lib/utils";
 import { useSketchPadPersistence } from "@/hooks/useSketchPadCanvas";
 import { readNotebookPng, MAX_NOTEBOOK_PAGES, type SketchNotebookDocument, type SketchNotebookPage } from "@/lib/journal/sketchNotebook";
@@ -33,6 +34,7 @@ interface Point {
   y: number;
   /** 0..1, normalized. 0.5 for inputs that don't report pressure. */
   p: number;
+  tilt?: number;
 }
 
 type Stroke = InkStroke;
@@ -138,6 +140,15 @@ export default function SketchPad({
   const strokesRef = useRef<Stroke[]>([]);
   const redoStackRef = useRef<Stroke[]>([]);
   const activeStrokeRef = useRef<Stroke | null>(null);
+  const predictedInkRef = useRef<{ stroke: Stroke; points: Point[] } | null>(null);
+  const predictionTimerRef = useRef<number | null>(null);
+  const [refinement, setRefinement] = useState<HandwritingRefinement>(loadHandwritingRefinement);
+  const clearPrediction = useCallback(() => {
+    predictedInkRef.current = null;
+    if (predictionTimerRef.current !== null) window.clearTimeout(predictionTimerRef.current);
+    predictionTimerRef.current = null;
+  }, []);
+  useEffect(() => clearPrediction, [clearPrediction, open]);
   const activePointerIdRef = useRef<number | null>(null);
   /** Pointer type of the in-progress stroke, so a pen can take over from a palm. */
   const activePointerTypeRef = useRef<string | null>(null);
@@ -259,6 +270,7 @@ export default function SketchPad({
   }, [isInline, open]);
 
   const finishActiveStroke = useCallback(() => {
+    clearPrediction();
     const stroke = activeStrokeRef.current;
     if (!stroke?.points.length) return false;
     strokesRef.current.push({ ...stroke, tool: normalizeInkDrawTool(stroke.tool) });
@@ -270,7 +282,7 @@ export default function SketchPad({
     activePointerTypeRef.current = null;
     setHasStrokes(true);
     return true;
-  }, []);
+  }, [clearPrediction]);
 
   const snapshotNotebook = useCallback((): SketchNotebookDocument => {
     const notebook = notebookRef.current;
@@ -340,8 +352,12 @@ export default function SketchPad({
     lctx.clearRect(0, 0, layer.width, layer.height);
     if (settled) lctx.drawImage(settled, 0, 0);
     lctx.setTransform(dpr * pageScale, 0, 0, dpr * pageScale, 0, 0);
-    if (activeStrokeRef.current) {
-      drawStroke(lctx, activeStrokeRef.current, isNightMode);
+    const active = activeStrokeRef.current;
+    if (active) {
+      const prediction = predictedInkRef.current;
+      drawStroke(lctx, prediction?.stroke === active && prediction.points.length
+        ? { ...active, points: [...active.points, ...prediction.points] }
+        : active, isNightMode);
     }
     lctx.restore();
 
@@ -760,12 +776,14 @@ export default function SketchPad({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, requestClose, actionsOpen, dismissActions]);
 
-  const getPoint = (canvas: HTMLCanvasElement, e: React.PointerEvent): Point => {
+  const getPoint = (canvas: HTMLCanvasElement, e: React.PointerEvent | PointerEvent): Point => {
     const rect = canvas.getBoundingClientRect();
     return {
       x: (e.clientX - rect.left) / (pageScaleRef.current * viewScaleRef.current),
       y: (e.clientY - rect.top) / (pageScaleRef.current * viewScaleRef.current),
       p: normalizeInkPressure(e.pressure, e.pointerType),
+      ...(e.pointerType === "pen" && Number.isFinite(e.tiltX) && Number.isFinite(e.tiltY)
+        ? { tilt: Math.min(90, Math.hypot(e.tiltX, e.tiltY)) } : {}),
     };
   };
 
@@ -850,11 +868,13 @@ export default function SketchPad({
     activePointerIdRef.current = e.pointerId;
     activePointerTypeRef.current = e.pointerType;
     const drawTool = resolveDrawTool();
+    clearPrediction();
     activeStrokeRef.current = {
       tool: drawTool,
       color: drawTool === "highlighter" ? color : color,
       size,
       points: [pt],
+      ...(isRefinableTool(drawTool) ? { refinement: rulerVisible && snapToRuler ? "off" : refinement } : {}),
     };
     redoStackRef.current = [];
     setRedoCount(0);
@@ -882,18 +902,25 @@ export default function SketchPad({
       : [];
 
     if (events.length > 0) {
-      const rect = canvas.getBoundingClientRect();
-      const pointerType = e.pointerType;
       for (const ev of events) {
-        const snapped = maybeSnapPoint({
-          x: (ev.clientX - rect.left) / (pageScaleRef.current * viewScaleRef.current),
-          y: (ev.clientY - rect.top) / (pageScaleRef.current * viewScaleRef.current),
-          p: normalizeInkPressure(ev.pressure, ev.pointerType || pointerType),
-        });
-        stroke.points.push(snapped);
+        const point = maybeSnapPoint(getPoint(canvas, ev));
+        if (Number.isFinite(point.x) && Number.isFinite(point.y)) stroke.points.push(point);
       }
     } else {
       stroke.points.push(maybeSnapPoint(getPoint(canvas, e)));
+    }
+    clearPrediction();
+    if (e.pointerType === "pen" && !rulerVisible && isRefinableTool(stroke.tool) &&
+      typeof e.nativeEvent.getPredictedEvents === "function") {
+      const points = previewPredictedInk(stroke, e.nativeEvent.getPredictedEvents(), e.nativeEvent.timeStamp,
+        (event) => getPoint(canvas, event), 12 / (pageScaleRef.current * viewScaleRef.current));
+      if (points.length) {
+        predictedInkRef.current = { stroke, points };
+        predictionTimerRef.current = window.setTimeout(() => {
+          clearPrediction();
+          if (activeStrokeRef.current === stroke) scheduleRedraw();
+        }, 32);
+      }
     }
     scheduleRedraw();
     e.preventDefault();
@@ -901,6 +928,7 @@ export default function SketchPad({
 
   const onPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (activePointerIdRef.current !== e.pointerId) return;
+    clearPrediction();
     const canvas = canvasRef.current;
     if (canvas) {
       try {
@@ -1066,6 +1094,8 @@ export default function SketchPad({
 
   if (!open) return null;
 
+  const lastStroke = strokesRef.current.at(-1);
+  const canRestoreLast = Boolean(lastStroke && isRefinableTool(lastStroke.tool) && lastStroke.refinement !== undefined && lastStroke.refinement !== "off");
   const canSave = !loadingNotebook && !notebookError && (hasChanges || hasStrokes || notebookHasContent(notebookRef.current));
   const inkToolsAvailable = !loadingNotebook && !notebookError;
   const pageActionsDisabled = saving || !inkToolsAvailable;
@@ -1143,6 +1173,33 @@ export default function SketchPad({
                 <Clock className="h-5 w-5" aria-hidden /> Timestamp
               </button>
             ) : null}
+            <div className="my-1 border-t border-slate-200" />
+            <div className="px-2 py-2" role="group" aria-label="Smart Handwriting">
+              <div className="text-sm font-medium">Smart Handwriting</div>
+              <p className="mt-0.5 text-xs text-slate-500">Refine new ink. Your original strokes stay saved.</p>
+              <div className="mt-2 grid grid-cols-2 gap-1">
+                {HANDWRITING_LEVELS.map((level) => (
+                  <button key={level} type="button" aria-pressed={refinement === level}
+                    disabled={pageActionsDisabled}
+                    className={cn("min-h-10 rounded-lg border text-xs capitalize", refinement === level ? "border-blue-300 bg-blue-50 text-blue-700" : "border-slate-200 bg-white")}
+                    onClick={() => { setRefinement(level); saveHandwritingRefinement(level); }}>
+                    {level}
+                  </button>
+                ))}
+              </div>
+              <button type="button" disabled={pageActionsDisabled || !canRestoreLast}
+                className="mt-1 min-h-9 w-full rounded-lg text-left text-xs text-blue-700 disabled:opacity-35"
+                onClick={() => {
+                  const last = strokesRef.current.at(-1);
+                  if (!last || savingRef.current || activeStrokeRef.current || !isRefinableTool(last.tool) || last.refinement === undefined) return;
+                  strokesRef.current = [...strokesRef.current.slice(0, -1), { ...last, refinement: "off" }];
+                  redoStackRef.current = [];
+                  setRedoCount(0);
+                  notifyStrokeChange();
+                  flushRedraw();
+                  dismissActions();
+                }}>Restore last stroke shape</button>
+            </div>
             <div className="my-1 border-t border-slate-200" />
             <button type="button" onClick={() => void handleSave()} disabled={!canSave || saving} className={cn(actionClass, "font-medium text-blue-600")}>
               {saving ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> : <Save className="h-5 w-5" aria-hidden />} Save notepad
