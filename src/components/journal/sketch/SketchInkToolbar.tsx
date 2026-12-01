@@ -466,7 +466,7 @@ export default function SketchInkToolbar({
             role="group"
             aria-label="Drawing tools"
             data-notepad-tool-grid=""
-            className="order-first grid w-full min-w-0 grid-cols-4 justify-items-center gap-0.5 px-1 pt-1 min-[390px]:grid-cols-8 sm:order-none sm:w-max"
+            className="order-first flex w-full min-w-0 max-w-full shrink-0 flex-wrap items-center justify-center gap-0.5 px-1 pt-1 sm:order-none sm:w-max"
           >
             {toolItems.map(({ id, label }) => {
               const active = tool === id || (id === "ruler" && rulerVisible);
