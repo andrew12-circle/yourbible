@@ -80,6 +80,8 @@ type Props = {
   tool: InkTool;
   /** Last writing tool, restored by the compact pen button after erasing. */
   quickPenTool?: InkDrawTool;
+  /** Notebook navigation trigger, shared by compact and expanded controls. */
+  notepadActions?: ReactNode;
   color: string;
   size: number;
   penColors: PenColor[];
@@ -197,6 +199,7 @@ export default function SketchInkToolbar({
   onCollapsedChange,
   tool,
   quickPenTool = "fineline",
+  notepadActions,
   color,
   size,
   penColors,
@@ -328,6 +331,7 @@ export default function SketchInkToolbar({
           >
             <InkToolSilhouette tool="eraser" active={isEraser} variant="chip" />
           </button>
+          {notepadActions}
         </div>
       );
     }
@@ -414,6 +418,7 @@ export default function SketchInkToolbar({
             ? "gap-0 overflow-x-auto overscroll-x-contain scrollbar-hide"
             : "flex-wrap justify-center gap-x-1.5 gap-y-1.5",
         )}>
+        {!isReader && notepadActions ? <div className="shrink-0">{notepadActions}</div> : null}
         <ToolbarTray isNightMode={isNightMode} aria-label="Undo, redo, and eraser" className="shrink-0 gap-0.5 px-1">
           <PillCircleButton isNightMode={isNightMode} label="Undo" disabled={!hasStrokes} onClick={onUndo}>
             <Undo2 className="h-4 w-4" strokeWidth={2} />
