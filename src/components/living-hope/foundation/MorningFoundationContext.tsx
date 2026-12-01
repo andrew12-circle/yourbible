@@ -11,6 +11,7 @@ export interface MorningFoundationContextValue {
   onSelectScene: (id: string) => void;
   selectedSceneId: string;
   worshipRemainingMs?: number;
+  sessionPaused?: boolean;
   soundCuesEnabled?: boolean;
   onAddWorshipTime?: () => void;
   onEditingChange?: (editing: boolean) => void;

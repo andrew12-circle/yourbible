@@ -264,3 +264,51 @@
   .morning-surface, .morning-workspace-body, .morning-gratitude-panel, .morning-reading-passage, .morning-reflection-card { border: 1px solid CanvasText; }
   .morning-progress-track > span { background: Highlight; }
 }
+
+/* Focused session: artwork welcomes the user, content leads the practice. */
+.living-hope-root.morning-theme {
+  --background: 220 23% 98%; --card: 0 0% 100%; --primary: 210 65% 43%;
+  --primary-foreground: 0 0% 100%; --secondary: 216 24% 95%;
+  --muted: 216 22% 95%; --muted-foreground: 220 12% 38%;
+  --border: 218 18% 86%; --input: 218 18% 80%; --ring: 210 65% 43%;
+  --morning-gold: #3676b4; --morning-shadow: 0 2px 12px rgb(31 46 66 / 4%);
+}
+.dark .living-hope-root.morning-theme { --primary: 210 75% 72%; --ring: 210 75% 72%; --morning-gold: #92c3f3; }
+.morning-theme .morning-theme-topbar { background: hsl(var(--card)); color: hsl(var(--foreground)); border-bottom: 1px solid hsl(var(--border) / 65%); }
+.morning-theme .morning-topbar-back { color: hsl(var(--foreground)); }
+.morning-theme .morning-topbar-back:hover { color: hsl(var(--foreground)); background: hsl(var(--muted)); }
+.morning-theme-topbar .morning-session-tools { background: transparent; padding: 0; }
+.morning-theme .morning-primary-action, .morning-theme .morning-session-footer button:last-child, .morning-theme .morning-music-play { background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); border-color: transparent; box-shadow: none; }
+.morning-theme .morning-primary-action:hover, .morning-theme .morning-session-footer button:last-child:hover { background: hsl(var(--primary) / .9); }
+.morning-progress-track > span { background: hsl(var(--primary)); }
+.morning-theme .morning-session-width { width: 100%; margin-inline: auto; }
+.morning-session .morning-session-width { max-width: 72rem; }
+.morning-session:not([data-morning-step='intro']) .morning-page-hero { color: hsl(var(--foreground)); background: hsl(var(--background)); }
+.morning-session:not([data-morning-step='intro']) .morning-page-hero-art,
+.morning-session:not([data-morning-step='intro']) .morning-hero-reminder { display: none; }
+.morning-session:not([data-morning-step='intro']) .morning-page-hero-inner { padding-block: 1rem .65rem; }
+.morning-session:not([data-morning-step='intro']) .morning-page-hero h1 { font-family: inherit; font-weight: 650; font-size: clamp(1.65rem, 3vw, 2.25rem); letter-spacing: -.035em; }
+.morning-session:not([data-morning-step='intro']) .morning-page-hero-title > p { color: hsl(var(--muted-foreground)); font-size: .95rem; margin-top: .3rem; }
+.morning-session:not([data-morning-step='intro']) .morning-step-nav { color: hsl(var(--foreground)); margin-bottom: .65rem; }
+.morning-session:not([data-morning-step='intro']) .morning-step-disclosure > summary { background: hsl(var(--card)); border-color: hsl(var(--border)); color: hsl(var(--foreground)); }
+.morning-session:not([data-morning-step='intro']) .morning-step-marker { background: hsl(var(--muted)); }
+.morning-session:not([data-morning-step='intro']) .morning-step-marker.is-current,
+.morning-session:not([data-morning-step='intro']) .morning-step-marker.is-complete { background: hsl(var(--primary)); }
+.morning-theme.morning-session:not([data-morning-step='intro']) .morning-session-content { margin-top: 0; padding-bottom: 1.5rem; }
+.morning-session:not([data-morning-step='intro']) .morning-session-content > div > .flex-1 { border: 0; border-radius: 0; background: transparent; padding: 0; box-shadow: none; }
+.morning-theme .morning-session-footer { box-shadow: 0 -4px 20px rgb(31 46 66 / 4%); }
+.morning-theme .morning-session-footer button { min-height: 3rem; }
+.morning-theme .morning-assignment-field[data-field='mustDo'] { grid-column: 1 / -1; background: hsl(var(--primary) / .06); border-color: hsl(var(--primary) / .25); }
+.morning-theme .morning-icon-bubble:not([data-tone]) { background: hsl(var(--primary) / .12); color: hsl(var(--primary)); }
+.morning-focus-disclosure { border: 1px solid hsl(var(--border)); border-radius: 1rem; background: hsl(var(--card)); padding: .8rem 1rem; min-width: 0; }
+.morning-focus-disclosure > summary { cursor: pointer; min-height: 2.75rem; display: flex; align-items: center; justify-content: space-between; gap: .75rem; font-weight: 600; list-style: none; }
+.morning-focus-disclosure > summary::-webkit-details-marker { display: none; }
+.morning-focus-disclosure > summary::after { content: "+"; font-size: 1.25rem; font-weight: 400; color: hsl(var(--muted-foreground)); }
+.morning-focus-disclosure[open] > summary::after { content: "−"; }
+.morning-focus-disclosure[open] > summary { margin-bottom: .75rem; }
+.morning-theme .morning-hub-page .morning-personal-quote { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+@media (max-width: 639px) {
+  .morning-session:not([data-morning-step='intro']) .morning-page-hero-inner { padding-block: .75rem .5rem; }
+  .morning-session:not([data-morning-step='intro']) .morning-page-hero-title > p { font-size: .875rem; }
+  .morning-session .morning-session-width { padding-inline: 1rem; }
+}

@@ -5,7 +5,7 @@ import { needsOnboarding } from "@/lib/auth/onboardingGate";
 import { useLifeWeekReview } from "@/contexts/LifeWeekReviewContext";
 import { LifeWeekReviewDialog } from "@/components/life/LifeWeekReviewDialog";
 
-const SKIP_PREFIXES = ["/auth", "/onboarding"];
+const SKIP_PREFIXES = ["/auth", "/onboarding", "/living-hope/review"];
 
 export function LifeWeekReviewGate() {
   const { user, profile, loading: authLoading } = useAuth();

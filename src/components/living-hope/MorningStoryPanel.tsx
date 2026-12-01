@@ -2,7 +2,7 @@ import { DictateButton } from "@/components/journal/DictateButton";
 import { JournalAiPrivacy } from "@/components/journal/JournalAiPrivacy";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BookOpen, ExternalLink, FileAudio, Image, Link2, Loader2, Pause, Pencil, Play, Plus, Trash2, Upload, Volume2, X } from "lucide-react";
+import { BookOpen, ExternalLink, FileAudio, Image, Link2, Loader2, Pause, Pencil, Play, Plus, Upload, Volume2, X , Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MorningVoiceField } from "@/components/living-hope/MorningVoiceField";
@@ -505,7 +505,7 @@ export function MorningStoryPanel({
 
         {audioError ? <p className="mb-3 text-sm text-destructive">{audioError}</p> : null}
 
-        <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
           <article className={cn(lh.cardFlat, "min-w-0 overflow-hidden", editingAce && "col-span-2 md:col-span-2")}>
             <div
               className="relative aspect-[16/10] overflow-hidden bg-gradient-to-br from-slate-900 via-slate-700 to-amber-100"
@@ -574,20 +574,17 @@ export function MorningStoryPanel({
             </div>
           </article>
 
-          {stories.map((story, index) => {
+          {stories.map((story, index) => ({ story, index })).sort((a, b) => Number(b.index === suggestedIndex % Math.max(1, stories.length)) - Number(a.index === suggestedIndex % Math.max(1, stories.length))).map(({ story, index }) => {
             const suggested = index === suggestedIndex % Math.max(1, stories.length);
             const editing = editingStoryIndex === index;
             const title = story.title?.trim() || `Scene ${index + 1}`;
             const cover = storyCoverUrls[story.id] || story.cover_image_url || "";
             return (
-              <article key={story.id} className={cn(lh.cardFlat, "min-w-0 overflow-hidden", editing && "col-span-2 md:col-span-2")}>
+              <article key={story.id} className={cn(lh.cardFlat, "min-w-0 overflow-hidden", suggested && "order-first", editing && "col-span-2 md:col-span-2")}>
                 <div className="relative aspect-[16/10] overflow-hidden bg-gradient-to-br from-muted via-background to-primary/10">
                   <SceneCoverImage src={cover} />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/5 to-transparent" />
                   {suggested ? <span className="absolute left-1.5 top-1.5 rounded-full bg-background/90 px-1.5 py-0.5 text-[8px] font-semibold uppercase tracking-wide text-foreground shadow-sm sm:text-[9px]">Suggested today</span> : null}
-                  <button type="button" className="absolute right-10 top-1.5 flex h-8 w-8 items-center justify-center rounded-full bg-red-700/80 text-white backdrop-blur hover:bg-red-700" onClick={() => void handleDeleteStory(index)} aria-label="Delete scene" disabled={deletingStoryId === story.id}>
-                    {deletingStoryId === story.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-                  </button>
                   <button type="button" className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur hover:bg-black/60" onClick={() => editing ? setEditingStoryIndex(null) : startStoryEdit(index)} aria-label="Edit scene">
                     {editing ? <X className="h-4 w-4" /> : <Pencil className="h-4 w-4" />}
                   </button>

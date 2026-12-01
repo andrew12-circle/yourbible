@@ -19,6 +19,7 @@ export interface MorningRitualDraft {
   expressMode: boolean;
   guidedMode: boolean;
   stepIndex: number;
+  completedStepKeys?: string[];
   stepKey: string;
   stepLabel: string;
   totalSteps: number;
@@ -43,6 +44,7 @@ export interface MorningRitualDraftSummary {
   expressMode: boolean;
   guidedMode: boolean;
   stepIndex: number;
+  completedStepKeys?: string[];
   totalSteps: number;
   stepLabel: string;
   /** True when user has moved past intro and not finished. */
@@ -53,6 +55,7 @@ export interface MorningRitualDraftInput {
   expressMode: boolean;
   guidedMode: boolean;
   stepIndex: number;
+  completedStepKeys?: string[];
   steps: RitualStep[];
   goalIndex?: number;
   goalTotal?: number;
@@ -111,6 +114,7 @@ export function saveMorningRitualDraft(userId: string, input: MorningRitualDraft
     expressMode: input.expressMode,
     guidedMode: input.guidedMode,
     stepIndex: clampRitualStepIndex(input.stepIndex, input.steps),
+    completedStepKeys: input.completedStepKeys,
     stepKey: ritualStepKey(step),
     stepLabel: ritualStepLabel(step, input.goalIndex, input.goalTotal),
     totalSteps: input.steps.length,
@@ -152,6 +156,7 @@ export function summarizeMorningRitualDraft(draft: MorningRitualDraft | null): M
     expressMode: draft.expressMode,
     guidedMode: draft.guidedMode ?? true,
     stepIndex: draft.stepIndex,
+    completedStepKeys: draft.completedStepKeys,
     totalSteps: draft.totalSteps,
     stepLabel: draft.stepLabel,
     inProgress,

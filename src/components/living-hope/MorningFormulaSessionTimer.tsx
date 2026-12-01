@@ -1,4 +1,4 @@
-import { Timer, Volume2, VolumeX } from "lucide-react";
+import { Timer, Volume2, VolumeX, Pause, Play, Plus } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   formatFormulaCountdown,
@@ -15,6 +15,10 @@ type Props = {
   sessionRemainingMs: number;
   stepExpired: boolean;
   visible: boolean;
+  paused?: boolean;
+  onPause?: () => void;
+  onResume?: () => void;
+  onAddTime?: () => void;
   soundCuesEnabled: boolean;
   onSoundCuesEnabledChange: (enabled: boolean) => void;
 };
@@ -58,12 +62,15 @@ export function MorningFormulaSessionTimer({
   sessionRemainingMs,
   stepExpired,
   visible,
+  paused = false, onPause, onResume, onAddTime,
   soundCuesEnabled,
   onSoundCuesEnabledChange,
 }: Props) {
   if (!visible) return null;
 
   return (
+    <div className="flex items-center gap-1">
+    {onPause && onResume && <button type="button" className="flex h-11 w-11 items-center justify-center rounded-lg hover:bg-muted" aria-label={paused ? "Resume session" : "Pause session"} onClick={paused ? onResume : onPause}>{paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}</button>}
     <Popover>
       <PopoverTrigger asChild>
         <button
@@ -77,7 +84,7 @@ export function MorningFormulaSessionTimer({
         >
           <Timer className="h-4 w-4" aria-hidden />
           <span className="font-medium tabular-nums text-foreground">
-            {stepExpired ? "Ready" : formatFormulaCountdown(stepRemainingMs)}
+            {paused ? formatFormulaCountdown(stepRemainingMs) + " · paused" : stepExpired ? "Ready" : formatFormulaCountdown(stepRemainingMs)}
           </span>
           <span className="hidden sm:inline">step</span>
         </button>
@@ -107,6 +114,7 @@ export function MorningFormulaSessionTimer({
           </span>
           <span className="text-[12px] font-semibold">{soundCuesEnabled ? "On" : "Off"}</span>
         </button>
+        {onAddTime && <button type="button" className="mb-3 flex min-h-11 w-full items-center gap-2 rounded-lg bg-muted px-3 text-sm font-medium" onClick={onAddTime}><Plus className="h-4 w-4" />Add 5 minutes</button>}
         <div className="flex gap-1.5">
           {SESSION_DURATION_OPTIONS.map((option) => {
             const active = durationMin === option;
@@ -130,5 +138,6 @@ export function MorningFormulaSessionTimer({
         </div>
       </PopoverContent>
     </Popover>
+    </div>
   );
 }

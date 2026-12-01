@@ -6,6 +6,8 @@ import {
   getSessionDurationMin,
   isTimedRitualStep,
   loadFormulaStepTimer,
+  pauseFormulaStepTimer,
+  resumeFormulaStepTimer,
   setSessionDurationMin,
   type SessionDurationMin,
 } from "@/lib/livingHope/morningFormulaTimer";
@@ -46,6 +48,7 @@ export function useMorningFormulaTimer(steps: RitualStep[], stepIndex: number) {
   const [durationMin, setDurationMinState] = useState<SessionDurationMin>(() => getSessionDurationMin());
   const [stepStartedAt, setStepStartedAt] = useState<string | null>(() => loadFormulaStepTimer().stepStartedAt);
   const [activeStepKey, setActiveStepKey] = useState<string | null>(() => loadFormulaStepTimer().stepKey);
+  const [pausedAt, setPausedAt] = useState<number | null>(() => loadFormulaStepTimer().pausedAt ?? null);
   const [tick, setTick] = useState(0);
   const [stepExtraMs, setStepExtraMs] = useState(() => loadFormulaStepTimer().stepExtraMs ?? 0);
   const [soundCuesEnabled, setSoundCuesEnabledState] = useState(readSoundCuesEnabled);
@@ -81,20 +84,22 @@ export function useMorningFormulaTimer(steps: RitualStep[], stepIndex: number) {
       setActiveStepKey(stepKey);
       setStepStartedAt(persisted.stepStartedAt);
       setStepExtraMs(persisted.stepExtraMs ?? 0);
+      setPausedAt(persisted.pausedAt ?? null);
       return;
     }
 
     const startedAt = beginFormulaStepTimer(stepKey);
     setStepExtraMs(0);
+    setPausedAt(null);
     setActiveStepKey(stepKey);
     setStepStartedAt(startedAt);
   }, [stepKey, timed]);
 
   useEffect(() => {
-    if (!timed) return;
+    if (!timed || pausedAt != null) return;
     const id = window.setInterval(() => setTick((t) => t + 1), 1000);
     return () => window.clearInterval(id);
-  }, [timed]);
+  }, [timed, pausedAt]);
 
   const snapshot = useMemo(
     () =>
@@ -105,8 +110,9 @@ export function useMorningFormulaTimer(steps: RitualStep[], stepIndex: number) {
         stepStartedAt,
         activeStepKey,
         stepExtraMs,
+        activeStepKey === stepKey ? pausedAt : null,
       ),
-    [steps, stepIndex, durationMin, stepStartedAt, activeStepKey, stepExtraMs, tick],
+    [steps, stepIndex, durationMin, stepStartedAt, activeStepKey, stepExtraMs, tick, pausedAt, stepKey],
   );
 
   useEffect(() => {
@@ -125,7 +131,7 @@ export function useMorningFormulaTimer(steps: RitualStep[], stepIndex: number) {
     const previous = previousRemainingMsRef.current;
     const current = snapshot.stepRemainingMs;
     previousRemainingMsRef.current = current;
-    if (!soundCuesEnabled || previous == null || current >= previous) return;
+    if (pausedAt != null || !soundCuesEnabled || previous == null || current >= previous) return;
 
     const crossed = (thresholdMs: number) => previous > thresholdMs && current <= thresholdMs;
     const context = crossed(60_000) || crossed(30_000) || crossed(5_000) || crossed(4_000) ||
@@ -148,7 +154,7 @@ export function useMorningFormulaTimer(steps: RitualStep[], stepIndex: number) {
       return;
     }
     if (crossed(60_000)) playTimerTone(context, 660, 170, 0.09);
-  }, [ensureAudioContext, snapshot.stepRemainingMs, soundCuesEnabled, stepKey, timed]);
+  }, [ensureAudioContext, snapshot.stepRemainingMs, soundCuesEnabled, stepKey, timed, pausedAt]);
 
   const setSoundCuesEnabled = useCallback((enabled: boolean) => {
     writeSoundCuesEnabled(enabled);
@@ -161,15 +167,9 @@ export function useMorningFormulaTimer(steps: RitualStep[], stepIndex: number) {
   }, []);
 
   const setDurationMin = useCallback((next: SessionDurationMin) => {
-    setSessionDurationMin(next);
+    setSessionDurationMin(next, true);
     setDurationMinState(next);
-    if (stepKey && timed) {
-      const startedAt = beginFormulaStepTimer(stepKey);
-      setStepExtraMs(0);
-      setStepStartedAt(startedAt);
-      setActiveStepKey(stepKey);
-    }
-  }, [stepKey, timed]);
+  }, []);
 
   return {
     durationMin,
@@ -177,6 +177,9 @@ export function useMorningFormulaTimer(steps: RitualStep[], stepIndex: number) {
     soundCuesEnabled,
     setSoundCuesEnabled,
     addFiveMinutes: () => { if (stepKey && timed) setStepExtraMs(extendFormulaStepTimer(stepKey, 5 * 60 * 1000)); },
+    paused: activeStepKey === stepKey && pausedAt != null,
+    pause: () => { if (stepKey && timed) setPausedAt(pauseFormulaStepTimer(stepKey)); },
+    resume: () => { if (stepKey && timed) { const start = resumeFormulaStepTimer(stepKey); if (start) { setStepStartedAt(start); setPausedAt(null); } } },
     showTimer: timed,
     ...snapshot,
   };

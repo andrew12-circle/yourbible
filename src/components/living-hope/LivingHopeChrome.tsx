@@ -1,7 +1,7 @@
 import "./morningFormula.css";
 import "./morningAtmosphere.css";
 import "./morningSanctuary.css";
-import { useEffect, useRef, type CSSProperties } from "react";
+import { useEffect, useRef } from "react";
 import { useVisualViewportMetrics } from "@/hooks/useKeyboardInset";
 import { Link, useLocation } from "react-router-dom";
 import { ChevronLeft } from "lucide-react";
@@ -12,14 +12,6 @@ import { cn } from "@/lib/utils";
 import { MorningPageHero } from "./MorningPageHero";
 import { MorningFoundationNav } from "./MorningFoundationNav";
 
-// The timer sits on an intentionally light surface in both themes. Its nested
-// foreground and hover tokens must follow that surface, not the dark page.
-const timerSurfaceTokens = {
-  "--foreground": "222 22% 16%",
-  "--muted-foreground": "220 8% 43%",
-  "--muted": "38 22% 92%",
-  "--ring": "34 76% 35%",
-} as CSSProperties;
 
 type Props = {
   session?: boolean;
@@ -69,7 +61,7 @@ export function LivingHopeChrome({ session = false, stepKey, footer, hero, title
         </Link>
       </Button>
       <span className="min-w-0 truncate text-[14px] font-medium">{session ? title : "Morning formula"}</span>
-      <div className={cn("flex min-w-[2rem] shrink-0 justify-end", session && "morning-session-tools")} style={session ? timerSurfaceTokens : undefined}>{right}</div>
+      <div className={cn("flex min-w-[2rem] shrink-0 justify-end", session && "morning-session-tools")}>{right}</div>
     </header>}
     <main ref={content} className={cn("morning-theme-scroll relative z-10 flex-1 flex flex-col w-full min-w-0 min-h-0 overflow-y-auto overscroll-contain",
       session && !hasHero && "morning-session-width morning-no-hero")}

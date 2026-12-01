@@ -7,7 +7,7 @@ export function morningNextLabel(steps: RitualStep[], index: number): string {
   if (steps[index]?.kind === "intro") return "Begin with worship";
   if (next.kind === "goal") return `Continue to goal ${steps.slice(0, index + 2).filter((item) => item.kind === "goal").length} of ${steps.filter((item) => item.kind === "goal").length}`;
   const titles: Partial<Record<RitualStep["kind"], string>> = {
-    thanksgiving: "Gratitude", prayer: "Prayer & journal", assignment: "Today's priorities",
+    thanksgiving: "Gratitude", prayer: "Prayer", assignment: "Today",
   };
   return `Continue to ${titles[next.kind] ?? ritualStepLabel(next)}`;
 }

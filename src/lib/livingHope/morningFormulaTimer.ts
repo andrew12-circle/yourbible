@@ -33,6 +33,7 @@ export interface FormulaTimerPersistedState {
   stepKey: string | null;
   stepStartedAt: string | null;
   stepExtraMs?: number;
+  pausedAt?: number | null;
 }
 
 function defaultPersistedState(): FormulaTimerPersistedState {
@@ -59,6 +60,7 @@ function readPersistedState(): FormulaTimerPersistedState {
       durationMin,
       stepKey: parsed.stepKey ?? null,
       stepStartedAt: parsed.stepStartedAt ?? null,
+      pausedAt: typeof parsed.pausedAt === "number" && Number.isFinite(parsed.pausedAt) && parsed.pausedAt > 0 ? parsed.pausedAt : null,
       stepExtraMs: typeof parsed.stepExtraMs === "number" && Number.isFinite(parsed.stepExtraMs) ? Math.max(0, parsed.stepExtraMs) : 0,
     };
   } catch {
@@ -75,9 +77,9 @@ export function getSessionDurationMin(): SessionDurationMin {
   return readPersistedState().durationMin;
 }
 
-export function setSessionDurationMin(durationMin: SessionDurationMin): void {
+export function setSessionDurationMin(durationMin: SessionDurationMin, preserveStep = false): void {
   const state = readPersistedState();
-  writePersistedState({ ...state, durationMin, stepKey: null, stepStartedAt: null, stepExtraMs: 0 });
+  writePersistedState(preserveStep ? { ...state, durationMin } : { ...state, durationMin, stepKey: null, stepStartedAt: null, stepExtraMs: 0, pausedAt: null });
 }
 
 export function clearMorningFormulaTimer(): void {
@@ -131,11 +133,11 @@ export function formatFormulaCountdown(msRemaining: number): string {
   return `${min}:${sec.toString().padStart(2, "0")}`;
 }
 
-function elapsedSince(iso: string | null): number {
+function elapsedSince(iso: string | null, now = Date.now()): number {
   if (!iso) return 0;
   const t = Date.parse(iso);
   if (Number.isNaN(t)) return 0;
-  return Math.max(0, Date.now() - t);
+  return Math.max(0, now - t);
 }
 
 export interface FormulaTimerSnapshot {
@@ -154,12 +156,13 @@ export function computeFormulaTimerSnapshot(
   stepStartedAt: string | null,
   activeStepKey: string | null,
   stepExtraMs = 0,
+  pausedAt: number | null = null,
 ): FormulaTimerSnapshot {
   const budgets = buildStepDurationMap(steps, durationMin);
   const step = steps[stepIndex];
   const stepKey = step ? ritualStepKey(step) : null;
   const stepBudgetMs = stepKey ? (budgets[stepKey] ?? 0) + (stepKey === activeStepKey ? Math.max(0, stepExtraMs) : 0) : 0;
-  const elapsedMs = stepKey && stepKey === activeStepKey ? elapsedSince(stepStartedAt) : 0;
+  const elapsedMs = stepKey && stepKey === activeStepKey ? elapsedSince(stepStartedAt, pausedAt ?? Date.now()) : 0;
   const stepRemainingMs = Math.max(0, stepBudgetMs - elapsedMs);
 
   let sessionRemainingMs = stepRemainingMs;
@@ -182,13 +185,13 @@ export function computeFormulaTimerSnapshot(
 export function beginFormulaStepTimer(stepKey: string): string {
   const now = new Date().toISOString();
   const state = readPersistedState();
-  writePersistedState({ ...state, stepKey, stepStartedAt: now, stepExtraMs: 0 });
+  writePersistedState({ ...state, stepKey, stepStartedAt: now, stepExtraMs: 0, pausedAt: null });
   return now;
 }
 
-export function loadFormulaStepTimer(): Pick<FormulaTimerPersistedState, "stepKey" | "stepStartedAt" | "stepExtraMs"> {
-  const { stepKey, stepStartedAt, stepExtraMs } = readPersistedState();
-  return { stepKey, stepStartedAt, stepExtraMs };
+export function loadFormulaStepTimer(): Pick<FormulaTimerPersistedState, "stepKey" | "stepStartedAt" | "stepExtraMs" | "pausedAt"> {
+  const { stepKey, stepStartedAt, stepExtraMs, pausedAt } = readPersistedState();
+  return { stepKey, stepStartedAt, stepExtraMs, pausedAt };
 }
 
 export function isTimedRitualStep(step: RitualStep): boolean {
@@ -202,4 +205,22 @@ export function extendFormulaStepTimer(stepKey: string, additionalMs: number): n
   const extra = current + (Number.isFinite(additionalMs) ? Math.max(0, additionalMs) : 0);
   writePersistedState({ ...state, stepExtraMs: extra });
   return extra;
+}
+
+/** Persist the pause instant; on resume shift the start by the exact paused duration. */
+export function pauseFormulaStepTimer(stepKey: string, now = Date.now()): number | null {
+  const state = readPersistedState();
+  if (state.stepKey !== stepKey || !state.stepStartedAt) return null;
+  const pausedAt = state.pausedAt ?? now;
+  writePersistedState({ ...state, pausedAt });
+  return pausedAt;
+}
+export function resumeFormulaStepTimer(stepKey: string, now = Date.now()): string | null {
+  const state = readPersistedState();
+  if (state.stepKey !== stepKey || !state.stepStartedAt) return null;
+  const start = Date.parse(state.stepStartedAt);
+  if (!Number.isFinite(start)) return null;
+  const shifted = new Date(start + (state.pausedAt == null ? 0 : Math.max(0, now - state.pausedAt))).toISOString();
+  writePersistedState({ ...state, stepStartedAt: shifted, pausedAt: null });
+  return shifted;
 }

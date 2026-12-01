@@ -370,11 +370,11 @@ export function ritualStepLabel(
     case "worship":
       return "Worship";
     case "thanksgiving":
-      return "Thanks";
+      return "Gratitude";
     case "scripture":
       return "Scripture";
     case "prayer":
-      return "Pray";
+      return "Prayer";
     case "manifesto":
       return "Manifesto";
     case "vision":
@@ -415,27 +415,27 @@ export function ritualStepSubtitle(step: RitualStep, goalIndex?: number, goalTot
     case "worship":
       return "Worship";
     case "thanksgiving":
-      return "Thanksgiving";
+      return "Gratitude";
     case "scripture":
       return "Scripture";
     case "prayer":
-      return "Conversation";
+      return "Prayer";
     case "manifesto":
       return "Manifesto";
     case "vision":
-      return "Embodied vision";
+      return "Vision";
     case "story":
-      return "Play a scene";
+      return "Story";
     case "assignment":
-      return "Today's assignment";
+      return "Today";
     case "goal":
       return `Goal ${(goalIndex ?? 0) + 1} of ${goalTotal ?? 0}`;
     case "metrics":
       return "Metrics";
     case "surrender":
-      return "Prayer of release";
+      return "Surrender";
     case "covering":
-      return "Blood & warfare";
+      return "Covering";
     case "done":
       return "Execute";
     default:

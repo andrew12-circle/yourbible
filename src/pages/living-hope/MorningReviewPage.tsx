@@ -1,4 +1,5 @@
 import { DailyBreadToday, MorningDailyBread } from "@/components/living-hope/MorningDailyBread";
+import { pauseWorshipPrayer, startWorshipPrayer } from "@/lib/livingHope/morningWorshipPrayer";
 import { useDailyBread } from "@/hooks/useDailyBread";
 import { MorningFoundationContext } from "@/components/living-hope/foundation/MorningFoundationContext";
 import { carryMorningAction, emptyMorningFoundationSession, initializeMorningFoundationSession, parseMorningFoundation, parseMorningFoundationSession, type MorningFoundationSession } from "@/lib/livingHope/morningFoundation";
@@ -100,6 +101,7 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
     return true;
   });
   const [stepIndex, setStepIndex] = useState(0);
+  const [completedStepKeys, setCompletedStepKeys] = useState<string[]>([]);
   const [touches, setTouches] = useState<Record<string, GoalTouch>>({});
   const [foundation, setFoundation] = useState(emptyMorningFoundationSession);
   const [foundationEditing, setFoundationEditing] = useState(false);
@@ -145,6 +147,8 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
   const formalName = formatFormalGreetingName(resolveProfileDisplayName(profile, user));
   const useGuidedUi = guidedMode && !expressMode;
   const formulaTimer = useMorningFormulaTimer(steps, stepIndex);
+  const resumeWorshipInterval = useRef(false);
+  useEffect(() => { resumeWorshipInterval.current = false; }, [stepIndex]);
   const bread = useDailyBread(user?.id, !loading);
   const { draft: dailyBread, selection: dailyBreadSelection, setDraft: setDailyBreadDraft } = bread;
 
@@ -172,6 +176,7 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
       expressMode,
       guidedMode,
       stepIndex,
+      completedStepKeys,
       steps,
       goalIndex,
       goalTotal: activeGoals.length,
@@ -193,6 +198,7 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
       expressMode,
       guidedMode,
       stepIndex,
+      completedStepKeys,
       steps,
       goalIndex,
       activeGoals.length,
@@ -225,6 +231,7 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
       return;
     }
     const idx = resolveDraftStepIndex(pendingDraftRestore.current, steps);
+    setCompletedStepKeys(pendingDraftRestore.current.completedStepKeys ?? steps.slice(0, idx).map(ritualStepKey));
     setStepIndex(idx);
     pendingDraftRestore.current = null;
     draftRestored.current = true;
@@ -257,6 +264,7 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
   const handleExpressModeChange = useCallback((next: boolean) => {
     setExpressMode(next);
     if (next) setGuidedMode(false);
+    setCompletedStepKeys([]);
     setStepIndex(0);
   }, []);
 
@@ -550,6 +558,7 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
         if (step.kind === "scripture" && scripture?.source === "reading-plan") {
           await completeCurrentPlanDay();
         }
+        setCompletedStepKeys((previous) => [...new Set([...previous, ritualStepKey(step)])]);
         setStepIndex((i) => Math.min(i + 1, steps.length - 1));
       }
     } catch (cause) { toast({ title: "Your morning is still here", description: formatSupabaseError(cause), variant: "destructive" }); }
@@ -565,7 +574,7 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
   return (
     <MorningFoundationContext.Provider value={workbook ? {
       workbook, day: foundation, onEditingChange: setFoundationEditing,
-      worshipRemainingMs: formulaTimer.stepRemainingMs, soundCuesEnabled: formulaTimer.soundCuesEnabled, onAddWorshipTime: formulaTimer.addFiveMinutes,
+      worshipRemainingMs: formulaTimer.stepRemainingMs, sessionPaused: formulaTimer.paused, soundCuesEnabled: formulaTimer.soundCuesEnabled, onAddWorshipTime: formulaTimer.addFiveMinutes,
       selectedSceneId: selectedFoundationScene?.id ?? "",
       onDayChange: (patch: Partial<MorningFoundationSession>) => setFoundation((previous) => ({ ...previous, ...patch })),
       onSaveSettings: async (settings) => {
@@ -586,7 +595,7 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
       stepKey={`${ritualStepKey(step)}:${busy || wbBusy}`}
       title="Morning formula"
       hero={!loadingAll && step.kind !== "done" ? <MorningSessionHero
-        steps={steps} stepIndex={stepIndex} goalTotal={activeGoals.length}
+        steps={steps} stepIndex={stepIndex} completedStepKeys={completedStepKeys} goalTotal={activeGoals.length}
         onStepIndexChange={setStepIndex} disabled={saving || advancing || foundationEditing}
         title={step.kind === "intro" ? "Make room for your morning." : ritualStepSubtitle(step, goalIndex, activeGoals.length)}
         subtitle={step.kind === "worship" ? "Put on your worship music. Take a breath and turn your attention to God." : undefined}
@@ -601,6 +610,19 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
           sessionRemainingMs={formulaTimer.sessionRemainingMs}
           stepExpired={formulaTimer.stepExpired}
           visible={formulaTimer.showTimer}
+          paused={formulaTimer.paused}
+          onPause={() => {
+            formulaTimer.pause();
+            const timer = foundation.worshipPrayer;
+            resumeWorshipInterval.current = step.kind === "worship" && timer?.startedAt != null;
+            if (resumeWorshipInterval.current && timer) setFoundation(previous => ({ ...previous, worshipPrayer: pauseWorshipPrayer(timer) }));
+          }}
+          onResume={() => {
+            formulaTimer.resume();
+            if (step.kind === "worship" && resumeWorshipInterval.current) setFoundation(previous => previous.worshipPrayer ? ({ ...previous, worshipPrayer: startWorshipPrayer(previous.worshipPrayer, formulaTimer.stepRemainingMs) }) : previous);
+            resumeWorshipInterval.current = false;
+          }}
+          onAddTime={formulaTimer.addFiveMinutes}
           soundCuesEnabled={formulaTimer.soundCuesEnabled}
           onSoundCuesEnabledChange={formulaTimer.setSoundCuesEnabled}
         />
@@ -623,7 +645,6 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
               className="flex-1 flex flex-col"
             >
               {step.kind === "prayer" && <MorningDailyBread userId={user.id} bread={bread} />}
-              {step.kind === "assignment" && <DailyBreadToday userId={user.id} bread={bread} />}
               {step.kind === "done" ? <MorningSessionComplete key={`${user.id}:${journalEntryId}`} userId={user.id} entryId={journalEntryId}
                 reference={scripture?.reference} reflection={scriptureReflection} assignment={dailyAssignment}>
                   <DailyBreadToday userId={user.id} bread={bread} />
@@ -765,6 +786,7 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
                   }
                 />
               )}
+              {step.kind === "assignment" && <DailyBreadToday userId={user.id} bread={bread} />}
             </motion.div>
           </AnimatePresence>
 
