@@ -906,8 +906,12 @@ export default function SketchPad({
         const point = maybeSnapPoint(getPoint(canvas, ev));
         if (Number.isFinite(point.x) && Number.isFinite(point.y)) stroke.points.push(point);
       }
-    } else {
-      stroke.points.push(maybeSnapPoint(getPoint(canvas, e)));
+    }
+    const current = maybeSnapPoint(getPoint(canvas, e));
+    const latest = stroke.points.at(-1);
+    if (Number.isFinite(current.x) && Number.isFinite(current.y) &&
+      (!latest || current.x !== latest.x || current.y !== latest.y || current.p !== latest.p || current.tilt !== latest.tilt)) {
+      stroke.points.push(current);
     }
     clearPrediction();
     if (e.pointerType === "pen" && !rulerVisible && isRefinableTool(stroke.tool) &&
@@ -1183,7 +1187,7 @@ export default function SketchPad({
                     disabled={pageActionsDisabled}
                     className={cn("min-h-10 rounded-lg border text-xs capitalize", refinement === level ? "border-blue-300 bg-blue-50 text-blue-700" : "border-slate-200 bg-white")}
                     onClick={() => { setRefinement(level); saveHandwritingRefinement(level); }}>
-                    {level}
+                    {level[0].toUpperCase() + level.slice(1)}
                   </button>
                 ))}
               </div>

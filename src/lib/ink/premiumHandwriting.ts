@@ -46,7 +46,7 @@ export function refineInkPoints(points: readonly InkPoint[], mode: HandwritingRe
     const shift = Math.max(-limit, Math.min(limit, -error * strength));
     return {
       ...p, x: p.x + nx * shift, y: p.y + ny * shift,
-      p: p.p * (1 - strength * 0.6) + (a.p + b.p) * strength * 0.3,
+      p: Math.max(0, Math.min(1, p.p + ((a.p + b.p) / 2 - p.p) * strength * 0.6)),
     };
   });
 }

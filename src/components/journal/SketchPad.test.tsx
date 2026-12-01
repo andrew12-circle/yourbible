@@ -421,6 +421,24 @@ describe("SketchPad", () => {
     expect(screen.getByRole("button", { name: "Color Blue" })).toHaveAttribute("aria-pressed", "true");
   });
 
+  it("never saves predicted Pencil positions even when saving immediately after a move", async () => {
+    const onSave = vi.fn();
+    render(<SketchPad open onClose={vi.fn()} onSave={onSave} />);
+    const canvas = screen.getByLabelText("Notepad writing surface");
+    const down = new Event("pointerdown", { bubbles: true, cancelable: true });
+    Object.assign(down, { pointerId: 1, pointerType: "pen", clientX: 100, clientY: 120, pressure: 0.4 });
+    const move = new Event("pointermove", { bubbles: true, cancelable: true });
+    Object.assign(move, {
+      pointerId: 1, pointerType: "pen", clientX: 105, clientY: 120, pressure: 0.5,
+      getPredictedEvents: () => [{ timeStamp: move.timeStamp + 10, pointerType: "pen", clientX: 112, clientY: 120, pressure: 0.5 }],
+    });
+    act(() => { canvas.dispatchEvent(down); canvas.dispatchEvent(move); });
+    fireEvent.click(notepadAction("Save notepad"));
+    await vi.waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+    const points = (await decodeNotebookPng(onSave.mock.calls[0][0]))?.pages[0].strokes[0].points;
+    expect(points?.map(p => p.x)).toEqual([100, 105]);
+  });
+
   it("persists refinement per stroke and retains raw points after restoring the last stroke", async () => {
     const onSave = vi.fn();
     render(<SketchPad open onClose={vi.fn()} onSave={onSave} />);
