@@ -69,6 +69,9 @@ function VisionPractice({ workbook, visionRecall, onVisionRecallChange, userId }
           onChange={onVisionRecallChange} onFinished={complete} onExit={() => setSession(null)} />
       ) : (
         <section className="space-y-4 rounded-2xl border border-border/60 bg-card p-4 sm:p-5">
+          <p className="text-lg font-semibold">{selected?.title || "Choose a scene"}</p>
+          <p className="text-sm text-muted-foreground">{minutes} minute guided practice</p>
+          <details className="morning-focus-disclosure"><summary>Adjust scene and practice</summary>
           <div className="grid min-w-0 gap-4 sm:grid-cols-2">
             <label className="min-w-0 text-sm font-medium">Focus today
               <select className={selectClass} value={focus} onChange={(e) => { setFocus(e.target.value as RehearsalFocus); setChosenId(""); }}>
@@ -97,14 +100,15 @@ function VisionPractice({ workbook, visionRecall, onVisionRecallChange, userId }
             Suggestions use your chosen focus and completed practices on this device. You can always choose another scene.
             {noFocusMatch && " No scene matches this focus yet, so another area is suggested."}
           </p>
+          </details>
           {deepRehearsalDue(history, day) && <p className="text-sm">Weekly option: Deep Vision walks through all 11 cues. Daily practice uses six compact cues with a rotating emphasis.</p>}
           <Button type="button" className="min-h-11" disabled={!selected} onClick={() => {
             if (selected && !isProtectedRehearsalScene(selected)) setSession({ sceneId: selected.id, minutes, variant });
-          }}>Open guided rehearsal</Button>
-          <p className="text-xs leading-relaxed text-muted-foreground">
+          }}>Begin guided rehearsal</Button>
+          <details className="text-xs leading-relaxed text-muted-foreground"><summary className="cursor-pointer py-2">About guided scenes</summary><p>
             ACE Is Working and The House Is Put Together stay unchanged in Play a Scene and are excluded from guided transformations.
             No recordings are generated or replaced here. Choose one scene—not the entire library each morning.
-          </p>
+          </p></details>
         </section>
       )}
       {historyWarning && <p role="status" className="text-xs text-muted-foreground">{historyWarning}</p>}
