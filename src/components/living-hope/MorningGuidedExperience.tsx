@@ -30,7 +30,6 @@ import {
 } from "@/lib/livingHope/morningRitual";
 import {
   buildGuidedIntroMessage,
-  GUIDED_COACH_COPY,
   guidedCoachBeatForStep,
 } from "@/lib/livingHope/morningGuidedRitual";
 import type { SessionDurationMin } from "@/lib/livingHope/morningFormulaTimer";
@@ -163,15 +162,7 @@ export function MorningGuidedExperience({
 
   return (
     <div className="flex flex-1 flex-col gap-6">
-      {beat === "intro" ? (
-        <MorningGuidedCoach>{introMessage}</MorningGuidedCoach>
-      ) : beat && beat !== "done" && beat !== "worship_start" && GUIDED_COACH_COPY[beat] ? (
-        <MorningGuidedCoach>{GUIDED_COACH_COPY[beat]}</MorningGuidedCoach>
-      ) : beat === "worship_start" ? (
-        <MorningGuidedCoach>
-          Put on your worship music. Take a breath and turn your attention to God.
-        </MorningGuidedCoach>
-      ) : null}
+      {beat === "intro" ? <MorningGuidedCoach>{introMessage}</MorningGuidedCoach> : null}
 
       {step.kind === "intro" && <MorningFocusOpening />}
       {step.kind === "intro" ? (
@@ -197,15 +188,18 @@ export function MorningGuidedExperience({
       {step.kind === "scripture" && <MorningScriptureReading scripture={scripture} busy={scriptureBusy} error={scriptureError}
         onRetry={onGenerateScripture} reflection={scriptureReflection} onReflectionChange={setScriptureReflection} />}
       {step.kind === "prayer" && <>
+        <details className="morning-focus-disclosure">
+          <summary>Pray ahead of my day · Read or listen</summary>
         <MorningDayAheadPrayer
           value={workbook?.day_ahead_prayer}
           onChange={onDayAheadPrayerChange}
           recordingPath={prayerRecordings.day_ahead}
           onRecordingPathChange={(path) => onPrayerRecordingChange("day_ahead", path)}
         />
+        </details>
         <MorningConversationPanel entryId={conversationEntryId} preview={conversationPreview} busy={conversationBusy} error={conversationError} />
         <MorningPrayerHelp entryId={conversationEntryId} />
-        <MorningHopePrayer />
+        <details className="morning-focus-disclosure"><summary>Additional prayer and reflection</summary><MorningHopePrayer /></details>
       </>}
 
       {step.kind === "manifesto" && <MorningIdentityAnchors />}
@@ -222,10 +216,9 @@ export function MorningGuidedExperience({
             onVisionRecallChange={setVisionRecall}
           />
           {selectedStory ? (
-            <div className={cn(lh.cardAmber, "p-4")}>
-              <p className={cn(lh.labelUpper, "mb-2")}>Your story today</p>
-              <p className={cn(lh.bodySm, "mb-0 italic")}>{selectedStory.text}</p>
-            </div>
+            <details className="morning-focus-disclosure"><summary>Your story today</summary>
+              <p className={cn(lh.bodySm, "mb-0 italic whitespace-pre-wrap")}>{selectedStory.text}</p>
+            </details>
           ) : null}
         </div>
       ) : null}
