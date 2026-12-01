@@ -135,9 +135,11 @@ function ToolbarTray({
   isNightMode,
   className,
   children,
+  flat = false,
   "aria-label": ariaLabel,
 }: {
   isNightMode: boolean;
+  flat?: boolean;
   className?: string;
   children: React.ReactNode;
   "aria-label"?: string;
@@ -146,9 +148,9 @@ function ToolbarTray({
     <div
       className={cn(
         "flex shrink-0 items-center rounded-2xl p-0.5",
-        isNightMode
+        !flat && (isNightMode
           ? "bg-black/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.06),inset_0_-1px_0_rgba(0,0,0,0.35)]"
-          : "bg-black/[0.045] shadow-[inset_0_1px_2px_rgba(0,0,0,0.07),inset_0_-1px_0_rgba(255,255,255,0.65)]",
+          : "bg-black/[0.045] shadow-[inset_0_1px_2px_rgba(0,0,0,0.07),inset_0_-1px_0_rgba(255,255,255,0.65)]"),
         className,
       )}
       aria-label={ariaLabel}
@@ -164,11 +166,12 @@ type PillCircleButtonProps = ComponentPropsWithoutRef<"button"> & {
   isNightMode: boolean;
   label: string;
   children: ReactNode;
+  flat?: boolean;
 };
 
 const PillCircleButton = forwardRef<HTMLButtonElement, PillCircleButtonProps>(
   function PillCircleButton(
-    { isNightMode, label, children, className, type = "button", ...props },
+    { isNightMode, label, children, className, flat = false, type = "button", ...props },
     ref,
   ) {
     return (
@@ -179,9 +182,14 @@ const PillCircleButton = forwardRef<HTMLButtonElement, PillCircleButtonProps>(
         title={label}
         className={cn(
           "grid h-10 w-10 shrink-0 place-items-center rounded-full border-none transition",
-          isNightMode
-            ? "bg-white/[0.12] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_6px_16px_rgba(0,0,0,0.28)] hover:bg-white/[0.18] disabled:opacity-30"
-            : "bg-[rgba(245,245,247,0.85)] text-neutral-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_6px_16px_rgba(0,0,0,0.08)] hover:bg-[rgba(245,245,247,0.95)] disabled:opacity-30",
+          flat
+            ? cn(
+                "relative isolate h-10 w-9 bg-transparent before:absolute before:inset-[5px] before:-z-10 before:rounded-full before:transition-colors before:content-[''] [&_svg]:h-[15px] [&_svg]:w-[15px] disabled:opacity-35",
+                isNightMode ? "text-white/85 before:bg-white/10 hover:before:bg-white/20" : "text-neutral-600 before:bg-black/[0.065] hover:before:bg-black/[0.12]",
+              )
+            : isNightMode
+              ? "bg-white/[0.12] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_6px_16px_rgba(0,0,0,0.28)] hover:bg-white/[0.18] disabled:opacity-30"
+              : "bg-[rgba(245,245,247,0.85)] text-neutral-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_6px_16px_rgba(0,0,0,0.08)] hover:bg-[rgba(245,245,247,0.95)] disabled:opacity-30",
           className,
         )}
         {...props}
@@ -263,10 +271,14 @@ export default function SketchInkToolbar({
           "h-[72px] w-full rounded-full",
           "max-w-[min(calc(100vw-env(safe-area-inset-left,0px)-env(safe-area-inset-right,0px)-0.75rem),640px)]",
         )
-      : "min-h-[82px] w-max max-w-[min(100%,900px)] rounded-[28px] py-2",
-    isNightMode
-      ? "border-white/[0.14] bg-[rgba(18,18,22,0.82)] shadow-[0_22px_56px_rgba(0,0,0,0.45),0_4px_12px_rgba(0,0,0,0.25),inset_0_1px_0_rgba(255,255,255,0.16),inset_0_-1px_0_rgba(0,0,0,0.4)]"
-      : "border-[rgba(255,255,255,0.9)] bg-[rgba(255,255,255,0.82)] shadow-[0_20px_48px_rgba(0,0,0,0.16),0_4px_10px_rgba(0,0,0,0.08),inset_0_1px_0_rgba(255,255,255,0.98),inset_0_-1px_0_rgba(0,0,0,0.04)]",
+      : "min-h-[76px] w-max max-w-[min(100%,900px)] rounded-[38px] px-3 py-0",
+    isReader
+      ? isNightMode
+        ? "border-white/[0.14] bg-[rgba(18,18,22,0.82)] shadow-[0_22px_56px_rgba(0,0,0,0.45),0_4px_12px_rgba(0,0,0,0.25),inset_0_1px_0_rgba(255,255,255,0.16),inset_0_-1px_0_rgba(0,0,0,0.4)]"
+        : "border-[rgba(255,255,255,0.9)] bg-[rgba(255,255,255,0.82)] shadow-[0_20px_48px_rgba(0,0,0,0.16),0_4px_10px_rgba(0,0,0,0.08),inset_0_1px_0_rgba(255,255,255,0.98),inset_0_-1px_0_rgba(0,0,0,0.04)]"
+      : isNightMode
+        ? "border-white/10 bg-[rgba(39,39,42,0.92)] shadow-[0_10px_42px_rgba(0,0,0,0.34)]"
+        : "border-white/60 bg-[rgba(244,244,245,0.94)] shadow-[0_9px_38px_rgba(0,0,0,0.14)]",
   );
 
   const ringOffset = isNightMode ? "ring-offset-[rgba(18,18,22,0.76)]" : "ring-offset-[rgba(255,255,255,0.78)]";
@@ -410,21 +422,34 @@ export default function SketchInkToolbar({
         aria-label={isReader ? "Bible page ink tools" : "Handwritten markup tools"}
         className={cn(pillChrome, "pointer-events-auto", isReader && "overflow-hidden")}
         data-reader-ink-toolbar={isReader ? "" : undefined}
+        data-notepad-ink-dock={!isReader ? "" : undefined}
         style={{ touchAction: "manipulation" }}
       >
+        {!isReader && (
+          <button
+            type="button"
+            aria-label="Minimize tools"
+            title="Minimize tools"
+            onClick={() => onCollapsedChange(true)}
+            className="absolute left-1/2 top-0 z-10 flex h-4 w-12 -translate-x-1/2 items-start justify-center rounded-full pt-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff]"
+          >
+            <span aria-hidden="true" className={cn("h-[3px] w-6 rounded-full", isNightMode ? "bg-white/20" : "bg-black/10")} />
+          </button>
+        )}
         <div className={cn(
           "flex min-w-0 w-full max-w-full items-center",
           isReader
             ? "gap-0 overflow-x-auto overscroll-x-contain scrollbar-hide"
-            : "flex-wrap justify-center gap-x-1.5 gap-y-1.5",
+            : "flex-wrap justify-center gap-x-1.5 gap-y-0",
         )}>
         {!isReader && notepadActions ? <div className="shrink-0">{notepadActions}</div> : null}
-        <ToolbarTray isNightMode={isNightMode} aria-label="Undo, redo, and eraser" className="shrink-0 gap-0.5 px-1">
-          <PillCircleButton isNightMode={isNightMode} label="Undo" disabled={!hasStrokes} onClick={onUndo}>
+        <ToolbarTray isNightMode={isNightMode} flat={!isReader} aria-label="Undo, redo, and eraser" className="shrink-0 gap-0.5 px-0">
+          <PillCircleButton isNightMode={isNightMode} flat={!isReader} label="Undo" disabled={!hasStrokes} onClick={onUndo}>
             <Undo2 className="h-4 w-4" strokeWidth={2} />
           </PillCircleButton>
           <PillCircleButton
             isNightMode={isNightMode}
+            flat={!isReader}
             label="Redo"
             disabled={redoCount === 0}
             onClick={onRedo}
@@ -471,7 +496,7 @@ export default function SketchInkToolbar({
             role="group"
             aria-label="Drawing tools"
             data-notepad-tool-grid=""
-            className="order-first flex w-full min-w-0 max-w-full shrink-0 flex-wrap items-center justify-center gap-0.5 px-1 pt-1 sm:order-none sm:w-max"
+            className="order-first flex w-full min-w-0 max-w-full shrink-0 flex-wrap items-end justify-center gap-x-0.5 sm:order-none sm:w-max"
           >
             {toolItems.map(({ id, label }) => {
               const active = tool === id || (id === "ruler" && rulerVisible);
@@ -495,8 +520,8 @@ export default function SketchInkToolbar({
 
         {isReader ? <ToolbarDivider isNightMode={isNightMode} /> : null}
 
-        <ToolbarTray isNightMode={isNightMode} aria-label="Colors" className="shrink-0">
-          <div className="grid grid-cols-3 gap-1 p-0.5" role="group">
+        <ToolbarTray isNightMode={isNightMode} flat={!isReader} aria-label="Colors" className="shrink-0">
+          <div className={cn("grid grid-cols-3 p-0.5", isReader ? "gap-1" : "gap-1.5")} role="group">
             {palette.map((c) => {
               const selected = colorMatchesPalette(color, c.value);
               return (
@@ -510,8 +535,8 @@ export default function SketchInkToolbar({
                   onClick={() => onColorChange(c.value)}
                   className={cn(
                     "h-5 w-5 rounded-full border border-white/90 transition hover:scale-105 disabled:opacity-40",
-                    COLOR_SWATCH_SHADOW,
-                    selected && cn("ring-[1.5px] ring-white/95 ring-offset-1", ringOffset),
+                    isReader ? COLOR_SWATCH_SHADOW : "h-[22px] w-[22px] border-0 shadow-none",
+                    selected && (isReader ? cn("ring-[1.5px] ring-white/95 ring-offset-1", ringOffset) : cn("ring-2 ring-offset-1", isNightMode ? "ring-white ring-offset-zinc-800" : "ring-zinc-800 ring-offset-zinc-100")),
                   )}
                   style={{ background: c.value }}
                 />
@@ -526,8 +551,8 @@ export default function SketchInkToolbar({
               onClick={() => customColorInputRef?.current?.click()}
               className={cn(
                 "h-5 w-5 rounded-full border border-white/90 disabled:opacity-40",
-                COLOR_SWATCH_SHADOW,
-                customColorActive && cn("ring-[1.5px] ring-white/95 ring-offset-1", ringOffset),
+                isReader ? COLOR_SWATCH_SHADOW : "h-[22px] w-[22px] border-0 shadow-none",
+                customColorActive && (isReader ? cn("ring-[1.5px] ring-white/95 ring-offset-1", ringOffset) : cn("ring-2 ring-offset-1", isNightMode ? "ring-white ring-offset-zinc-800" : "ring-zinc-800 ring-offset-zinc-100")),
               )}
               style={{
                 background:
@@ -539,9 +564,10 @@ export default function SketchInkToolbar({
 
         {isReader ? <ToolbarDivider isNightMode={isNightMode} /> : null}
 
-        <ToolbarTray isNightMode={isNightMode} aria-label="Markup actions" className="shrink-0 gap-0.5 px-1">
+        <ToolbarTray isNightMode={isNightMode} flat={!isReader} aria-label="Markup actions" className="shrink-0 gap-0.5 px-0">
           <PillCircleButton
             isNightMode={isNightMode}
+            flat={!isReader}
             label={isEraser ? `Eraser size ${size}` : `Stroke size ${size}`}
             disabled={!canAdjustSize}
             onClick={() => {
@@ -579,25 +605,35 @@ export default function SketchInkToolbar({
 
           <DropdownMenu open={moreOpen} onOpenChange={setMoreOpen} modal={false}>
             <DropdownMenuTrigger asChild>
-              <PillCircleButton isNightMode={isNightMode} label="More tools">
+              <PillCircleButton isNightMode={isNightMode} flat={!isReader} label="More tools">
                 <MoreHorizontal className="h-5 w-5" strokeWidth={2} />
               </PillCircleButton>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className={cn("w-56", SKETCH_MENU_CONTENT_CLASS)}>
+            <DropdownMenuContent align="end" side={atBottom ? "top" : "bottom"} sideOffset={10} className={cn("w-56", SKETCH_MENU_CONTENT_CLASS, !isReader && "w-64 rounded-2xl border-white/20 p-1.5 shadow-[0_12px_40px_rgba(0,0,0,0.18)] backdrop-blur-xl", !isReader && (isNightMode ? "bg-zinc-800/95 text-zinc-100" : "bg-zinc-100/95 text-zinc-900"))}>
               {!isReader ? (
                 <>
                   <DropdownMenuLabel>Markup</DropdownMenuLabel>
                   <DropdownMenuCheckboxItem
                     checked={drawWithFinger}
                     onCheckedChange={(v) => onDrawWithFingerChange(v === true)}
+                    onSelect={(event) => event.preventDefault()}
+                    className="min-h-10 justify-between gap-2 rounded-lg px-2 [&>span:first-child]:hidden"
                   >
-                    Draw with finger
+                    <span>Draw with finger</span>
+                    <span aria-hidden="true" className={cn("relative h-[22px] w-[38px] shrink-0 rounded-full transition-colors", drawWithFinger ? "bg-[#34c759]" : isNightMode ? "bg-white/20" : "bg-black/15")}>
+                      <span className={cn("absolute left-0.5 top-0.5 h-[18px] w-[18px] rounded-full bg-white shadow-sm transition-transform", drawWithFinger && "translate-x-4")} />
+                    </span>
                   </DropdownMenuCheckboxItem>
                   <DropdownMenuCheckboxItem
                     checked={snapToRuler}
                     onCheckedChange={(v) => onSnapToRulerChange(v === true)}
+                    onSelect={(event) => event.preventDefault()}
+                    className="min-h-10 justify-between gap-2 rounded-lg px-2 [&>span:first-child]:hidden"
                   >
-                    Snap strokes to ruler
+                    <span>Snap strokes to ruler</span>
+                    <span aria-hidden="true" className={cn("relative h-[22px] w-[38px] shrink-0 rounded-full transition-colors", snapToRuler ? "bg-[#34c759]" : isNightMode ? "bg-white/20" : "bg-black/15")}>
+                      <span className={cn("absolute left-0.5 top-0.5 h-[18px] w-[18px] rounded-full bg-white shadow-sm transition-transform", snapToRuler && "translate-x-4")} />
+                    </span>
                   </DropdownMenuCheckboxItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuLabel>Paper</DropdownMenuLabel>
@@ -674,11 +710,11 @@ export default function SketchInkToolbar({
           {!isReader ? (
             <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
-                <PillCircleButton isNightMode={isNightMode} label="Paper type">
+                <PillCircleButton isNightMode={isNightMode} flat label="Paper type">
                   <Plus className="h-5 w-5" strokeWidth={2} />
                 </PillCircleButton>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className={SKETCH_MENU_CONTENT_CLASS}>
+              <DropdownMenuContent align="end" side={atBottom ? "top" : "bottom"} sideOffset={10} className={cn(SKETCH_MENU_CONTENT_CLASS, "rounded-2xl p-1.5 shadow-xl", isNightMode ? "bg-zinc-800/95 text-zinc-100" : "bg-zinc-100/95 text-zinc-900")}>
                 <DropdownMenuLabel>Paper</DropdownMenuLabel>
                 <DropdownMenuRadioGroup value={paper} onValueChange={(v) => onPaperChange(v as SketchPaper)}>
                   <DropdownMenuRadioItem value="ruled">Notebook</DropdownMenuRadioItem>
@@ -691,13 +727,15 @@ export default function SketchInkToolbar({
             </DropdownMenu>
           ) : null}
 
-          <PillCircleButton
-            isNightMode={isNightMode}
-            label="Minimize tools"
-            onClick={() => onCollapsedChange(true)}
-          >
-            <ChevronUp className="h-5 w-5" strokeWidth={2} />
-          </PillCircleButton>
+          {isReader && (
+            <PillCircleButton
+              isNightMode={isNightMode}
+              label="Minimize tools"
+              onClick={() => onCollapsedChange(true)}
+            >
+              <ChevronUp className="h-5 w-5" strokeWidth={2} />
+            </PillCircleButton>
+          )}
         </ToolbarTray>
         </div>
       </div>

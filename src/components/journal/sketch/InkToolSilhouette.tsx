@@ -1,6 +1,7 @@
 import type { InkTool } from "@/lib/ink/types";
 import { cn } from "@/lib/utils";
 import { SketchToolIcon } from "./tool-icons";
+import { DockToolIcon } from "./SketchToolIcons";
 
 const GLYPH_CLASS = "h-[46px] w-[30px] shrink-0";
 
@@ -100,6 +101,39 @@ export function InkToolSilhouetteSlot({
     );
   }
 
+  if (notepad) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        title={label}
+        aria-label={label}
+        aria-pressed={active}
+        data-notepad-dock-tool={tool}
+        className={cn(
+          "relative h-[76px] w-10 shrink-0 overflow-hidden rounded-t-xl border-0 bg-transparent p-0 sm:w-11",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#007aff]",
+          isNightMode ? "hover:bg-white/[0.06]" : "hover:bg-black/[0.025]",
+        )}
+        style={{ touchAction: "manipulation" }}
+      >
+        <span
+          aria-hidden="true"
+          className={cn(
+            "pointer-events-none absolute left-1/2 -translate-x-1/2 transition-transform duration-200 ease-out motion-reduce:transition-none",
+            tool === "lasso"
+              ? cn("top-3 grid h-14 w-9 place-items-center rounded-full", active && "-translate-y-1", active && (isNightMode ? "bg-white/15" : "bg-black/[0.065]"))
+              : cn("top-2", active ? "translate-y-0" : "translate-y-[13px]"),
+          )}
+        >
+          {tool === "lasso"
+            ? <SketchToolIcon tool={tool} active={active} className="h-12 w-8" />
+            : <DockToolIcon tool={tool} active={active} accentColor={accentColor} className="h-[96px] w-[32px]" />}
+        </span>
+      </button>
+    );
+  }
+
   return (
     <button
       type="button"
@@ -110,25 +144,15 @@ export function InkToolSilhouetteSlot({
       className={cn(
         "tool-tile relative grid shrink-0 place-items-center border-none transition-[transform,background] duration-200 ease-out",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff]",
-        notepad
-          ? cn(
-              "h-[68px] w-10 rounded-xl bg-transparent min-[820px]:w-12",
-              isNightMode ? "hover:bg-white/10" : "hover:bg-black/[0.045]",
-              active && "-translate-y-1",
-              active && (isNightMode ? "bg-white/10" : "bg-black/[0.035]"),
-              active && "after:absolute after:bottom-0 after:left-1/2 after:h-[3px] after:w-3 after:-translate-x-1/2 after:rounded-full after:bg-[#007aff] after:content-['']",
-            )
-          : cn(
-              "h-[54px] w-[34px] rounded-[10px]",
-              isNightMode
-                ? "bg-white/[0.12] shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_4px_10px_rgba(0,0,0,0.22)]"
-                : "bg-[rgba(255,255,255,0.58)] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_4px_10px_rgba(0,0,0,0.08)]",
-              active && (isNightMode
-                ? "bg-white/[0.22] -translate-y-[3px]"
-                : "bg-[rgba(255,255,255,0.82)] -translate-y-[3px]"),
-              !active && !isNightMode && "hover:bg-[rgba(255,255,255,0.68)]",
-              showAppleDot && "after:absolute after:bottom-[3px] after:left-1/2 after:h-1 after:w-1 after:-translate-x-1/2 after:rounded-full after:bg-[#007aff] after:content-['']",
-            ),
+        "h-[54px] w-[34px] rounded-[10px]",
+        isNightMode
+          ? "bg-white/[0.12] shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_4px_10px_rgba(0,0,0,0.22)]"
+          : "bg-[rgba(255,255,255,0.58)] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_4px_10px_rgba(0,0,0,0.08)]",
+        active && (isNightMode
+          ? "bg-white/[0.22] -translate-y-[3px]"
+          : "bg-[rgba(255,255,255,0.82)] -translate-y-[3px]"),
+        !active && !isNightMode && "hover:bg-[rgba(255,255,255,0.68)]",
+        showAppleDot && "after:absolute after:bottom-[3px] after:left-1/2 after:h-1 after:w-1 after:-translate-x-1/2 after:rounded-full after:bg-[#007aff] after:content-['']",
       )}
       style={{ touchAction: "manipulation" }}
     >
@@ -137,7 +161,6 @@ export function InkToolSilhouetteSlot({
         active={active}
         accentColor={accentColor}
         isNightMode={isNightMode}
-        notepad={notepad}
       />
     </button>
   );
