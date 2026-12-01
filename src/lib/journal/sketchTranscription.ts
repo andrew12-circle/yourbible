@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { shouldSuggestJournalTitle } from "@/lib/journal/entryDisplay";
 import { suggestJournalEntryTitle } from "@/lib/journal/suggestTitle";
 import { upsertEntrySketchPhoto } from "@/lib/journal/sketchPhotos";
+import { journalSketchStoragePath } from "./sketchAsset";
 
 export type SketchTranscriptionResult = {
   ok: boolean;
@@ -56,15 +57,17 @@ export async function upsertSketchAndTranscribe(
   userId: string,
   entryId: string,
   file: File,
+  existingPath?: string,
 ): Promise<
   SketchTranscriptionResult & { storage_path: string; photo_id: string | null }
 > {
-  const existing = transcribeInFlight.get(entryId);
+  const operationKey = journalSketchStoragePath(userId, entryId, existingPath);
+  const existing = transcribeInFlight.get(operationKey);
   if (existing) return existing;
 
   const promise = (async () => {
     try {
-      const { storage_path, photo_id } = await upsertEntrySketchPhoto(userId, entryId, file);
+      const { storage_path, photo_id } = await upsertEntrySketchPhoto(userId, entryId, file, existingPath);
       const transcription = await transcribeJournalSketch({ entryId, storagePath: storage_path });
       const title = await ensureTitleAfterSketch(entryId, transcription);
       return {
@@ -74,11 +77,11 @@ export async function upsertSketchAndTranscribe(
         ...(title ? { title } : {}),
       };
     } finally {
-      transcribeInFlight.delete(entryId);
+      transcribeInFlight.delete(operationKey);
     }
   })();
 
-  transcribeInFlight.set(entryId, promise);
+  transcribeInFlight.set(operationKey, promise);
   return promise;
 }
 

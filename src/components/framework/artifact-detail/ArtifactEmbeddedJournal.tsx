@@ -108,7 +108,9 @@ export default function ArtifactEmbeddedJournal({
     sketchDraftKey,
     savedSketchUrl,
     handleSketchAutosave,
-    startNewHandwritePage,
+    handwritingSourceReady,
+    handwritingSourceError,
+    retryHandwritingSource,
   } = useArtifactJournalEditor({
     userId,
     artifactId,
@@ -319,7 +321,15 @@ export default function ArtifactEmbeddedJournal({
         </header>
       ) : null}
 
-      {handwriteActive ? (
+      {sketchOpen && !handwritingSourceReady ? (
+        <div className="flex min-h-40 flex-1 flex-col items-center justify-center gap-3 px-5 text-center text-sm" role={handwritingSourceError ? "alert" : "status"}>
+          {handwritingSourceError ? <>
+            <p>{handwritingSourceError}</p>
+            <Button type="button" variant="outline" onClick={retryHandwritingSource}>Retry opening notepad</Button>
+          </> : <><Loader2 className="h-5 w-5 animate-spin" /><p>Opening notepad…</p></>}
+          <Button type="button" variant="ghost" onClick={() => setSketchOpen(false)}>Back to typed journal</Button>
+        </div>
+      ) : handwriteActive ? (
         <div className="flex min-h-0 flex-1 flex-col">
           <SketchPad
             layout="inline"
@@ -333,12 +343,10 @@ export default function ArtifactEmbeddedJournal({
             }
             onClose={exitHandwriteToTyping}
             draftKey={sketchDraftKey}
-            clearDraftOnSave={false}
+            clearDraftOnSave
             backgroundImageUrl={savedSketchUrl}
             onAutosave={handleSketchAutosave}
             onSave={handleSketchSave}
-            showNewPage
-            onNewPage={startNewHandwritePage}
             journalTimestampStrip={timestampHandwriteStrip}
             onInsertTimestamp={showTimestamp ? insertTimestamp : undefined}
           />
@@ -467,11 +475,14 @@ export default function ArtifactEmbeddedJournal({
         </div>
       )}
 
-      {!inlineHandwrite ? (
+      {!inlineHandwrite && handwritingSourceReady ? (
         <SketchPad
           open={sketchOpen}
           onClose={() => setSketchOpen(false)}
           draftKey={sketchDraftKey}
+          clearDraftOnSave
+          backgroundImageUrl={savedSketchUrl}
+          onAutosave={handleSketchAutosave}
           onSave={handleSketchSave}
           onUnsavedExit={handleSketchSave}
         />

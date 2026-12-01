@@ -652,8 +652,9 @@ export default function NewJournalEntryPage() {
       <SketchPad
         open={p.sketchOpen}
         onClose={() => p.setSketchOpen(false)}
-        draftKey={p.sketchDraftKey}
+        draftKey={p.notepadSource?.storage_path ? `${p.sketchDraftKey}:${p.notepadSource.storage_path}` : p.sketchDraftKey}
         clearDraftOnSave={Boolean(p.editId)}
+        backgroundImageUrl={p.notepadSource?.url}
         defaultTool="fineline"
         defaultColor="#000000"
         defaultSize={4}

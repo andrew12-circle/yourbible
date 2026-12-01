@@ -2,6 +2,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { findEntriesLinkedTo } from "@/lib/journal/links";
 import { getSignedPhotoUrl } from "@/lib/journal/photos";
 import { isJournalSketchAsset, journalSketchStoragePath } from "@/lib/journal/sketchPhotos";
+import { refreshedSketchPreviewUrl } from "./sketchAsset";
 
 export type ArtifactJournalEntryRow = {
   id: string;
@@ -32,7 +33,8 @@ export async function fetchLatestArtifactJournalEntry(
     .order("entry_at_ts", { ascending: false })
     .limit(1);
 
-  if (error || !data?.[0]) return null;
+  if (error) throw error;
+  if (!data?.[0]) return null;
   return data[0] as ArtifactJournalEntryRow;
 }
 
@@ -41,17 +43,18 @@ export async function fetchEntrySketchPhoto(
   entryId: string,
 ): Promise<ArtifactJournalSketchPhoto | null> {
   const storage_path = journalSketchStoragePath(userId, entryId);
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("journal_photos")
     .select("id, storage_path")
     .eq("entry_id", entryId)
     .eq("storage_path", storage_path)
     .maybeSingle();
 
+  if (error) throw error;
   if (!data?.id) return null;
   const url = await getSignedPhotoUrl(storage_path);
-  if (!url) return null;
-  return { id: data.id, storage_path, url };
+  if (!url) throw new Error("The saved notepad could not be opened. Try again.");
+  return { id: data.id, storage_path, url: refreshedSketchPreviewUrl(url)! };
 }
 
 export function isSketchPhotoRow(storage_path: string) {

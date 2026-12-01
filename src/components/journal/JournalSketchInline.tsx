@@ -10,7 +10,7 @@ export type JournalSketchPhoto = {
 
 type Props = {
   sketches: JournalSketchPhoto[];
-  onOpenSketch?: () => void;
+  onOpenSketch?: (sketch: JournalSketchPhoto) => void;
   onRemove?: (id: string, storage_path: string) => void;
   className?: string;
 };
@@ -24,50 +24,50 @@ export function JournalSketchInline({ sketches, onOpenSketch, onRemove, classNam
       {sketches.map((sketch) => (
         <div
           key={sketch.id}
-          className="group relative overflow-hidden rounded-xl border border-border/60 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.06)] dark:bg-neutral-950"
+          className="group relative overflow-hidden rounded-xl border border-amber-200/70 bg-[#fff4b8] shadow-[0_1px_3px_rgba(0,0,0,0.06)]"
         >
           {onOpenSketch ? (
             <button
               type="button"
-              onClick={onOpenSketch}
+              onClick={() => onOpenSketch(sketch)}
               className="block w-full text-left"
-              aria-label="Edit handwritten note"
+              aria-label="Open notepad"
             >
               {sketch.url ? (
                 <img
                   src={sketch.url}
-                  alt="Handwritten journal note"
-                  className="w-full max-h-[min(72vh,640px)] object-contain bg-white"
+                  alt="Notepad page preview"
+                  className="w-full max-h-[min(72vh,640px)] object-contain"
                 />
               ) : (
                 <div className="flex min-h-[200px] items-center justify-center bg-muted/30 text-sm text-muted-foreground">
-                  Handwritten note
+                  Notepad
                 </div>
               )}
             </button>
           ) : sketch.url ? (
             <img
               src={sketch.url}
-              alt="Handwritten journal note"
-              className="w-full max-h-[min(72vh,640px)] object-contain bg-white"
+              alt="Notepad page preview"
+              className="w-full max-h-[min(72vh,640px)] object-contain"
             />
           ) : (
             <div className="flex min-h-[200px] items-center justify-center bg-muted/30 text-sm text-muted-foreground">
-              Handwritten note
+              Notepad
             </div>
           )}
-          <div className="flex items-center justify-between gap-2 border-t border-border/50 px-3 py-2 text-[11px] text-muted-foreground">
+          <div className="flex items-center justify-between gap-2 border-t border-amber-200/70 px-3 py-2 text-[11px] text-slate-700">
             <span className="inline-flex items-center gap-1.5 font-medium">
               <PenLine className="h-3.5 w-3.5" aria-hidden />
-              Handwritten
+              Notepad
             </span>
             {onOpenSketch ? (
               <button
                 type="button"
-                onClick={onOpenSketch}
+                onClick={() => onOpenSketch(sketch)}
                 className="font-medium text-primary hover:underline"
               >
-                Edit
+                Open notepad
               </button>
             ) : null}
           </div>
@@ -76,7 +76,7 @@ export function JournalSketchInline({ sketches, onOpenSketch, onRemove, classNam
               type="button"
               onClick={() => onRemove(sketch.id, sketch.storage_path)}
               className="absolute top-2 right-2 flex h-8 w-8 items-center justify-center rounded-full bg-black/55 text-white opacity-0 transition group-hover:opacity-100 focus:opacity-100"
-              aria-label="Remove handwritten note"
+              aria-label="Remove notepad"
             >
               <Trash2 className="h-3.5 w-3.5" />
             </button>

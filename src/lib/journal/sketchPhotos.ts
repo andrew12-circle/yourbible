@@ -1,32 +1,28 @@
 import { supabase } from "@/integrations/supabase/client";
-
-/** Storage path or uploaded file name for a journal handwriting PNG. */
-export function isJournalSketchAsset(pathOrName: string): boolean {
-  return /sketch-[^/]*\.png$/i.test(pathOrName);
-}
-
-export function journalSketchStoragePath(userId: string, entryId: string) {
-  return `${userId}/${entryId}/sketch-${entryId}.png`;
-}
+import { journalSketchStoragePath } from "./sketchAsset";
+export { isJournalSketchAsset, journalSketchStoragePath } from "./sketchAsset";
 
 /** Upsert the canonical sketch image for an entry and ensure a `journal_photos` row exists. */
 export async function upsertEntrySketchPhoto(
   userId: string,
   entryId: string,
   file: File,
+  existingPath?: string,
 ): Promise<{ storage_path: string; photo_id: string | null }> {
-  const storage_path = journalSketchStoragePath(userId, entryId);
+  const storage_path = journalSketchStoragePath(userId, entryId, existingPath);
   const { error: uploadError } = await supabase.storage
     .from("journal-photos")
-    .upload(storage_path, file, { upsert: true, contentType: "image/png" });
+    .upload(storage_path, file, { upsert: true, contentType: "image/png", cacheControl: "0" });
   if (uploadError) throw uploadError;
 
-  const { data: existing } = await supabase
+  const { data: existing, error: readError } = await supabase
     .from("journal_photos")
     .select("id")
     .eq("entry_id", entryId)
+    .eq("user_id", userId)
     .eq("storage_path", storage_path)
     .maybeSingle();
+  if (readError) throw readError;
 
   if (existing?.id) {
     return { storage_path, photo_id: existing.id };
@@ -52,6 +48,7 @@ export async function autosaveSketchPhoto(
   userId: string,
   entryId: string,
   file: File,
+  existingPath?: string,
 ): Promise<SketchPhotoUpload> {
-  return upsertEntrySketchPhoto(userId, entryId, file);
+  return upsertEntrySketchPhoto(userId, entryId, file, existingPath);
 }

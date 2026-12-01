@@ -78,6 +78,8 @@ type Props = {
   collapsed: boolean;
   onCollapsedChange: (collapsed: boolean) => void;
   tool: InkTool;
+  /** Last writing tool, restored by the compact pen button after erasing. */
+  quickPenTool?: InkDrawTool;
   color: string;
   size: number;
   penColors: PenColor[];
@@ -194,6 +196,7 @@ export default function SketchInkToolbar({
   collapsed,
   onCollapsedChange,
   tool,
+  quickPenTool = "fineline",
   color,
   size,
   penColors,
@@ -225,14 +228,22 @@ export default function SketchInkToolbar({
   const toolItems = isReader ? READER_TOOL_ITEMS : SKETCH_TOOL_ITEMS;
   const isDrawTool = tool !== "ruler" && tool !== "lasso";
   const isEraser = tool === "eraser";
+  const isPenActive = isDrawTool && !isEraser;
+  const restoredPenTool = quickPenTool === "eraser" ? "fineline" : quickPenTool;
+  const palette: readonly PenColor[] = isNightMode
+    ? APPLE_PALETTE
+    : [{ name: "Black", value: "#000000" }, ...APPLE_PALETTE.slice(1)];
   const canPickColor = !isEraser;
   const canAdjustSize = isDrawTool || isEraser;
   const customColorActive =
-    isDrawTool && !APPLE_PALETTE.some((c) => colorMatchesPalette(color, c.value));
+    isDrawTool && !palette.some((c) => colorMatchesPalette(color, c.value));
   const atBottom = placement === "bottom";
 
   const selectTool = (next: InkTool) => {
     onToolChange(next);
+    // The notepad owns per-tool settings so a quick eraser round trip can
+    // restore the exact pen width and color instead of resetting to presets.
+    if (!isReader) return;
     if (next === "eraser") {
       onSizeChange(INK_TOOL_PRESETS.eraser.defaultSize);
     } else if (next !== "ruler" && next !== "lasso") {
@@ -262,6 +273,68 @@ export default function SketchInkToolbar({
   const ringOffset = isNightMode ? "ring-offset-[rgba(18,18,22,0.76)]" : "ring-offset-[rgba(255,255,255,0.78)]";
 
   if (collapsed) {
+    if (!isReader) {
+      const quickButtonClass = cn(
+        "pointer-events-auto relative grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-full border shadow-md transition active:scale-95",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3676B4] focus-visible:ring-offset-2",
+        isNightMode
+          ? "border-white/20 bg-[rgba(18,18,22,0.82)] backdrop-blur-[32px] hover:bg-[rgba(28,28,32,0.9)]"
+          : "border-white/90 bg-white/85 backdrop-blur-[32px] hover:bg-white/95",
+      );
+      return (
+        <div
+          role="toolbar"
+          aria-label="Notepad quick tools"
+          className={cn(
+            "pointer-events-none z-50 flex items-center gap-2.5",
+            floatOverPaper
+              ? cn(
+                  "absolute bottom-[calc(env(safe-area-inset-bottom,0px)+0.75rem)]",
+                  collapsedAnchor === "start"
+                    ? "left-[max(0.75rem,env(safe-area-inset-left,0px))]"
+                    : collapsedAnchor === "end"
+                      ? "right-[max(0.75rem,env(safe-area-inset-right,0px))]"
+                      : "left-1/2 -translate-x-1/2",
+                )
+              : cn(
+                  "sticky bottom-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] px-3",
+                  collapsedAnchor === "start" ? "justify-start" : collapsedAnchor === "end" ? "justify-end" : "justify-center",
+                ),
+          )}
+          style={{ touchAction: "manipulation" }}
+        >
+          <button
+            type="button"
+            aria-label={isPenActive ? "Show markup tools" : "Use pen"}
+            title={isPenActive ? "Show markup tools" : "Use pen"}
+            aria-pressed={isPenActive}
+            aria-expanded={false}
+            className={cn(quickButtonClass, isPenActive && "ring-2 ring-[#3676B4]/70")}
+            onClick={() => {
+              if (isPenActive) onCollapsedChange(false);
+              else selectTool(restoredPenTool);
+            }}
+          >
+            <InkToolSilhouette
+              tool={isPenActive ? tool : restoredPenTool}
+              active={isPenActive}
+              accentColor={color}
+              variant="chip"
+            />
+          </button>
+          <button
+            type="button"
+            aria-label="Eraser"
+            title="Eraser"
+            aria-pressed={isEraser}
+            className={cn(quickButtonClass, isEraser && "ring-2 ring-[#3676B4]/70")}
+            onClick={() => selectTool("eraser")}
+          >
+            <InkToolSilhouette tool="eraser" active={isEraser} variant="chip" />
+          </button>
+        </div>
+      );
+    }
     return (
       <div
         className={cn(
@@ -328,8 +401,8 @@ export default function SketchInkToolbar({
       className={cn(
         "pointer-events-none z-50 flex justify-center",
         floatOverPaper
-          ? cn("absolute inset-x-0 px-3", atBottom ? "bottom-2" : "top-2")
-          : cn("sticky px-3", atBottom ? "bottom-1" : "top-1"),
+          ? cn("absolute inset-x-0 px-3", atBottom ? isReader ? "bottom-2" : "bottom-[calc(env(safe-area-inset-bottom,0px)+0.75rem)]" : "top-2")
+          : cn("sticky px-3", atBottom ? isReader ? "bottom-1" : "bottom-[calc(env(safe-area-inset-bottom,0px)+0.75rem)]" : "top-1"),
       )}
     >
       <div
@@ -399,7 +472,7 @@ export default function SketchInkToolbar({
 
         <ToolbarTray isNightMode={isNightMode} aria-label="Colors" className="shrink-0">
           <div className="grid grid-cols-3 gap-1 p-0.5" role="group">
-            {APPLE_PALETTE.map((c) => {
+            {palette.map((c) => {
               const selected = colorMatchesPalette(color, c.value);
               return (
                 <button

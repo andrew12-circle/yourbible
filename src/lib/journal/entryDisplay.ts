@@ -3,6 +3,7 @@ import {
   getChatJournalPreview,
   entryListPreview,
 } from "@/lib/journal/chatJournalEntry";
+import { isJournalSketchAsset } from "./sketchAsset";
 
 export type EntryDisplayInput = {
   title?: string | null;
@@ -77,7 +78,7 @@ export function entryDisplayTitle(entry: EntryDisplayInput): string {
   const fallback = entryFallbackTitle(entry.body, entry.summary);
   if (fallback) return fallback;
 
-  if (entry.photo_url) return "Photo entry";
+  if (entry.photo_url) return isJournalSketchAsset(entry.photo_url) ? "Notepad" : "Photo entry";
   if (entry.entry_kind === "chat") return "Chat session";
 
   return "";

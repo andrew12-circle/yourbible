@@ -16,6 +16,7 @@ export const LEGAL_PAD_NIGHT_BG = "#1a1708";
 export function drawStroke(ctx: CanvasRenderingContext2D, stroke: InkStroke, isNightMode = false) {
   drawInkStroke(ctx, stroke, {
     colorForStroke: (hex) => mappedSketchColorForMode(hex, isNightMode),
+    smoothHandwriting: true,
   });
 }
 

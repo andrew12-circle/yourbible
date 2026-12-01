@@ -9,6 +9,7 @@ import {
   isTextOnlyJournalEntry,
 } from "@/lib/journal/entryDisplay";
 import { journalEntryHref } from "@/lib/journal/entryNavigation";
+import { isJournalSketchAsset } from "@/lib/journal/sketchAsset";
 import SwipeableEntryRow from "./SwipeableEntryRow";
 import EntryListMediaThumbnail from "@/components/journal/EntryListMediaThumbnail";
 
@@ -93,6 +94,11 @@ export default function EntryListItem({ entry, href: hrefOverride, onPin, onFlag
           {faithKind && (
             <span className="mt-0.5 shrink-0 rounded-full bg-primary/12 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary">
               {ENTRY_KIND_META[faithKind].label}
+            </span>
+          )}
+          {entry.photo_url && isJournalSketchAsset(entry.photo_url) && displayTitle !== "Notepad" && (
+            <span className="mt-0.5 shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900">
+              Notepad
             </span>
           )}
         </div>

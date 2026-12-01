@@ -6,6 +6,7 @@ import { JournalSafetyDb } from "@/test/journalSafetyDb";
 import { stageJournalPhoto, retryJournalAttachmentOperation, listJournalAttachmentOperations,
   removeJournalAttachment, prepareJournalEntryCleanup } from "./journalAttachmentOperations";
 import { attachJournalPhotos } from "./attachJournalPhotos";
+import { isJournalSketchAsset } from "./sketchAsset";
 const h = vi.hoisted(() => ({ db: null as unknown as import("@/test/journalSafetyDb").JournalSafetyDb, upload: vi.fn(), remove: vi.fn() }));
 vi.mock("./photos", () => ({ getSignedPhotoUrls: async (paths: string[]) => Object.fromEntries(paths.map((path) => [path, "signed:" + path])) }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {
@@ -18,6 +19,13 @@ beforeEach(() => { vi.stubGlobal("indexedDB", new IDBFactory()); vi.stubGlobal("
 afterEach(() => vi.unstubAllGlobals());
 const file = (text = "photo") => new File([text], "image.png", { type: "image/png" }) as unknown as globalThis.File;
 describe("recoverable journal attachment operations", () => {
+  it("keeps notepad identity through new-entry upload so the saved entry can reopen it", async () => {
+    const notepad = new File(["notebook PNG with pages"], "sketch-2026-12-01.png", { type: "image/png" }) as unknown as globalThis.File;
+    const [saved] = await attachJournalPhotos("owner", "entry", [notepad]);
+    expect(isJournalSketchAsset(saved.storage_path)).toBe(true);
+    expect(saved.storage_path).toMatch(/^owner\/entry\/sketch-[^/]+\.png$/);
+    expect(await h.upload.mock.calls[0][1].text()).toBe("notebook PNG with pages");
+  });
   it("persists bytes before upload and retries a failed metadata insert with the same identities", async () => {
     const op = await stageJournalPhoto("owner", "entry", file());
     expect((await listJournalAttachmentOperations("owner"))[0].file?.size).toBe(5);

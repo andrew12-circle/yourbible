@@ -26,7 +26,6 @@ import {
   splitArtifactJournalBody,
   type ArtifactJournalSourceInput,
 } from "@/lib/journal/artifactJournalEntrySource";
-import { clearSketchDraft } from "@/lib/journal/sketchDraft";
 import { upsertEntrySketchPhoto } from "@/lib/journal/sketchPhotos";
 import type { DictateButtonHandle } from "@/components/journal/DictateButton";
 import { usePendingJournalSketch } from "@/hooks/usePendingJournalSketch";
@@ -74,8 +73,18 @@ export function useArtifactJournalEditor({
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [saving, setSaving] = useState(false);
-  const [entryId, setEntryId] = useState<string | null>(null);
+  const [entryId, setEntryIdState] = useState<string | null>(null);
+  const entryIdRef = useRef<string | null>(null);
+  const entryCreationRef = useRef<Promise<string | null> | null>(null);
+  const setEntryId = useCallback((id: string | null) => {
+    entryIdRef.current = id;
+    setEntryIdState(id);
+  }, []);
   const [savedSketchUrl, setSavedSketchUrl] = useState<string | null>(null);
+  const [handwritingSourceReady, setHandwritingSourceReady] = useState(false);
+  const [handwritingSourceError, setHandwritingSourceError] = useState<string | null>(null);
+  const [sourceRetry, setSourceRetry] = useState(0);
+  const retryHandwritingSource = useCallback(() => setSourceRetry((value) => value + 1), []);
   const linkedEntryLoadedRef = useRef(false);
   const {
     sketchOpen,
@@ -134,11 +143,12 @@ export function useArtifactJournalEditor({
     async (targetId: string, notes: string) => {
       const composed = composeBodyForSave(notes);
       const entryTitle = title.trim() || defaultEntryTitle || null;
-      await supabase
+      const { error } = await supabase
         .from("journal_entries")
         .update({ body: composed, title: entryTitle })
         .eq("id", targetId)
         .eq("user_id", userId);
+      if (error) throw error;
     },
     [composeBodyForSave, defaultEntryTitle, title, userId],
   );
@@ -169,23 +179,34 @@ export function useArtifactJournalEditor({
   useEffect(() => {
     let cancelled = false;
     linkedEntryLoadedRef.current = false;
+    setHandwritingSourceReady(false);
+    setHandwritingSourceError(null);
+    setEntryId(null);
+    setSavedSketchUrl(null);
     (async () => {
+      try {
       const linked = await fetchLatestArtifactJournalEntry(userId, artifactId);
       if (cancelled) return;
+      if (linked) {
+        setEntryId(linked.id);
+        const savedTitle = (linked.title ?? "").trim();
+        setTitle(savedTitle || defaultEntryTitle);
+        const { notes } = splitArtifactJournalBody(linked.body ?? "");
+        setBody(notes);
+        const sketch = await fetchEntrySketchPhoto(userId, linked.id);
+        if (cancelled) return;
+        if (sketch?.url) setSavedSketchUrl(sketch.url);
+      }
       linkedEntryLoadedRef.current = true;
-      if (!linked) return;
-      setEntryId(linked.id);
-      const savedTitle = (linked.title ?? "").trim();
-      setTitle(savedTitle || defaultEntryTitle);
-      const { notes } = splitArtifactJournalBody(linked.body ?? "");
-      setBody(notes);
-      const sketch = await fetchEntrySketchPhoto(userId, linked.id);
-      if (!cancelled && sketch?.url) setSavedSketchUrl(sketch.url);
+      setHandwritingSourceReady(true);
+      } catch (error) {
+        if (!cancelled) setHandwritingSourceError(error instanceof Error ? error.message : "The saved notepad could not be opened. Try again.");
+      }
     })();
     return () => {
       cancelled = true;
     };
-  }, [userId, artifactId, defaultEntryTitle]);
+  }, [userId, artifactId, defaultEntryTitle, setEntryId, sourceRetry]);
 
   const buildEntryPayload = useCallback(async () => {
     const journalId = await getDefaultJournalId(userId);
@@ -220,7 +241,10 @@ export function useArtifactJournalEditor({
   }, [artifactKind, body, composeBodyForSave, defaultEntryTitle, title, userId]);
 
   const ensureLinkedEntry = useCallback(async (): Promise<string | null> => {
-    if (entryId) return entryId;
+    if (!linkedEntryLoadedRef.current) throw new Error("Your journal is still opening. Try saving again in a moment.");
+    if (entryIdRef.current) return entryIdRef.current;
+    if (entryCreationRef.current) return entryCreationRef.current;
+    const task = (async () => {
     const { row } = await buildEntryPayload();
     const { data, error } = await supabase
       .from("journal_entries")
@@ -243,12 +267,16 @@ export function useArtifactJournalEditor({
     }
     setEntryId(newId);
     return newId;
-  }, [artifactId, buildEntryPayload, entryId, userId]);
+    })();
+    entryCreationRef.current = task;
+    try { return await task; }
+    finally { if (entryCreationRef.current === task) entryCreationRef.current = null; }
+  }, [artifactId, buildEntryPayload, setEntryId, userId]);
 
   const handleArtifactSketchSave = useCallback(
     async (file: File) => {
       const targetId = await ensureLinkedEntry();
-      if (!targetId) return;
+      if (!targetId) throw new Error("The journal entry could not be created. Your notepad is still on this device.");
       try {
         await upsertEntrySketchPhoto(userId, targetId, file);
         await persistEntrySourceBody(targetId, body);
@@ -265,7 +293,7 @@ export function useArtifactJournalEditor({
           description: err instanceof Error ? err.message : String(err),
           variant: "destructive",
         });
-        return;
+        throw err;
       }
       setSketchOpen(false);
     },
@@ -275,7 +303,7 @@ export function useArtifactJournalEditor({
   const handleSketchAutosave = useCallback(
     async (file: File) => {
       const targetId = entryId ?? (await ensureLinkedEntry());
-      if (!targetId) return;
+      if (!targetId) throw new Error("The journal entry could not be created. Your notepad is still on this device.");
       try {
         await upsertEntrySketchPhoto(userId, targetId, file);
         await persistEntrySourceBody(targetId, body);
@@ -283,24 +311,11 @@ export function useArtifactJournalEditor({
         if (sketch?.url) setSavedSketchUrl(sketch.url);
       } catch (err) {
         console.warn("artifact sketch autosave failed", err);
+        throw err;
       }
     },
     [body, ensureLinkedEntry, entryId, persistEntrySourceBody, userId],
   );
-
-  const startNewHandwritePage = useCallback(() => {
-    clearSketchDraft(sketchDraftKey);
-    clearPendingSketch();
-    setEntryId(null);
-    setSavedSketchUrl(null);
-    setTitle(defaultEntryTitle);
-    setBody("");
-    setSketchOpen(true);
-    toast({
-      title: "New page",
-      description: "Save the entry when you're ready to keep this page in your journal.",
-    });
-  }, [clearPendingSketch, defaultEntryTitle, setSketchOpen, sketchDraftKey]);
 
   useEffect(() => {
     floatingJournalInsertRef.current = {
@@ -561,6 +576,8 @@ export function useArtifactJournalEditor({
     savedSketchUrl,
     entryId,
     handleSketchAutosave,
-    startNewHandwritePage,
+    handwritingSourceReady,
+    handwritingSourceError,
+    retryHandwritingSource,
   };
 }
