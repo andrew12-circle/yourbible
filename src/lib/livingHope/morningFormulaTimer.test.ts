@@ -3,6 +3,9 @@ import { buildRitualSteps } from "@/lib/livingHope/morningRitual";
 import { emptyWorkbook } from "@/lib/livingHope/workbookTypes";
 import {
   beginFormulaStepTimer,
+  pauseFormulaStepTimer,
+  resumeFormulaStepTimer,
+  setSessionDurationMin,
   extendFormulaStepTimer,
   loadFormulaStepTimer,
   clearMorningFormulaTimer,
@@ -90,5 +93,25 @@ describe("flexible thanksgiving pacing", () => {
     const a = computeFormulaTimerSnapshot(steps, index, 30, null, "thanksgiving", 300_000);
     const b = computeFormulaTimerSnapshot(steps, index, 30, null, "thanksgiving", 0);
     expect(a.stepBudgetMs).toBe(b.stepBudgetMs);
+  });
+});
+
+describe("paused morning pacing", () => {
+  it("freezes the countdown and restores the exact elapsed time on resume", () => {
+    clearMorningFormulaTimer();
+    const key = stepKey({ kind: "worship" });
+    const started = beginFormulaStepTimer(key);
+    const pauseAt = Date.parse(started) + 20_000;
+    const steps = buildRitualSteps(null, []);
+    const index = steps.findIndex(s => s.kind === "worship");
+    expect(pauseFormulaStepTimer(key, pauseAt)).toBe(pauseAt);
+    expect(loadFormulaStepTimer().pausedAt).toBe(pauseAt);
+    const snapshot = computeFormulaTimerSnapshot(steps, index, 30, started, key, 0, pauseAt);
+    expect(snapshot.stepBudgetMs - snapshot.stepRemainingMs).toBe(20_000);
+    setSessionDurationMin(45, true);
+    expect(loadFormulaStepTimer().pausedAt).toBe(pauseAt);
+    expect(resumeFormulaStepTimer(key, pauseAt + 120_000)).toBe(new Date(Date.parse(started) + 120_000).toISOString());
+    expect(loadFormulaStepTimer().pausedAt).toBeNull();
+    clearMorningFormulaTimer();
   });
 });
