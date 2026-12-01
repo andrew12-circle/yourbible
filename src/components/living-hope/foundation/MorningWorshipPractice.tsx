@@ -35,6 +35,7 @@ export function MorningWorshipPractice() {
   }, [running]);
   useEffect(() => {
     if (!running) return;
+    if (context?.sessionPaused) { latest.current?.onDayChange({ worshipPrayer: pauseWorshipPrayer(timer, now) }); return; }
     if (remaining <= 0 || available <= 0) {
       latest.current?.onDayChange({ worshipPrayer: pauseWorshipPrayer(timer, now) });
       if (remaining <= 0 && !completedCue.current) {
@@ -48,7 +49,7 @@ export function MorningWorshipPractice() {
         }
       }
     }
-  }, [remaining, available, running, now, timer, sound]);
+  }, [remaining, available, running, now, timer, sound, context?.sessionPaused]);
   useEffect(() => () => {
     const current = latest.current;
     if (current?.day.worshipPrayer?.startedAt != null) current.onDayChange({ worshipPrayer: pauseWorshipPrayer(current.day.worshipPrayer) });
@@ -85,10 +86,10 @@ export function MorningWorshipPractice() {
       <div className="space-y-2"><p className="text-4xl font-semibold tabular-nums" role="timer" aria-label="Prayer in tongues time remaining">{formatFormulaCountdown(remaining)}</p><p className="text-sm text-muted-foreground">{ended ? "Prayer interval finished. Continue when you are ready." : running ? "Pray quietly or aloud. You do not need to speak into a microphone." : timer.hasStarted ? "Prayer timer paused." : "Start when you are ready."}</p></div>
       {mode === "both" && <p className="text-sm text-muted-foreground">Use this interval for prayer and the rest of Worship for singing. The two timers run together; this is not extra time added to the session.</p>}
       <div className="flex flex-wrap gap-2">
-        {running ? <Button type="button" className="min-h-11" onClick={() => context.onDayChange({ worshipPrayer: pauseWorshipPrayer(timer) })}>Pause prayer timer</Button> : <Button type="button" className="min-h-11" disabled={ended || available < remaining || remaining <= 0} onClick={() => start()}>{timer.hasStarted ? "Resume prayer timer" : "Start prayer timer"}</Button>}
+        {running ? <Button type="button" className="min-h-11" onClick={() => context.onDayChange({ worshipPrayer: pauseWorshipPrayer(timer) })}>Pause prayer timer</Button> : <Button type="button" className="min-h-11" disabled={context.sessionPaused || ended || available < remaining || remaining <= 0} onClick={() => start()}>{timer.hasStarted ? "Resume prayer timer" : "Start prayer timer"}</Button>}
         <Button type="button" variant="ghost" className="min-h-11" disabled={running} onClick={() => { completedCue.current = false; context.onDayChange({ worshipPrayer: { ...emptyWorshipPrayerTimer(minutes), prayedToday: timer.prayedToday } }); }}>Reset prayer timer</Button>
       </div>
-      {!running && !ended && available < remaining && <div className="space-y-2 rounded-xl border p-3"><p className="text-sm">Worship has {formatFormulaCountdown(available)} remaining—not enough for the full {formatFormulaCountdown(remaining)} prayer interval. Choose how to proceed; the app will not silently shorten it.</p><div className="flex flex-wrap gap-2"><Button type="button" variant="outline" className="min-h-11" disabled={available < 1000} onClick={() => start(true)}>Use remaining worship time</Button>{context.onAddWorshipTime && <Button type="button" variant="outline" className="min-h-11" onClick={context.onAddWorshipTime}>Add 5 minutes to Worship</Button>}</div></div>}
+      {!running && !ended && available < remaining && <div className="space-y-2 rounded-xl border p-3"><p className="text-sm">Worship has {formatFormulaCountdown(available)} remaining—not enough for the full {formatFormulaCountdown(remaining)} prayer interval. Choose how to proceed; the app will not silently shorten it.</p><div className="flex flex-wrap gap-2"><Button type="button" variant="outline" className="min-h-11" disabled={context.sessionPaused || available < 1000} onClick={() => start(true)}>Use remaining worship time</Button>{context.onAddWorshipTime && <Button type="button" variant="outline" className="min-h-11" onClick={context.onAddWorshipTime}>Add 5 minutes to Worship</Button>}</div></div>}
       <label className="flex min-h-11 items-center gap-3 text-sm"><input type="checkbox" checked={timer.prayedToday} onChange={(event) => context.onDayChange({ worshipPrayer: { ...timer, prayedToday: event.target.checked } })} />I prayed in the Spirit today</label>
       <p className="text-xs leading-relaxed text-muted-foreground">No recording or transcription. The timer measures time, not whether you prayed; the check-in is yours. Leaving Worship pauses this prayer timer.</p>
     </div>}
