@@ -126,7 +126,7 @@ export default function NotesLibrary({ userId, notesId, journals, onNewTyped, on
     const remembered = recallCapture(userId, item.key);
     if (!window.confirm(remembered
       ? "Resume this unfinished capture in its original notebook?"
-      : "Recover this older device copy as a new note in Notes? The existing cloud document will not be replaced.")) return;
+      : "Recover this older device copy as a new note in Notes? Only continue if you know it is not from a protected journal. The existing cloud document will not be replaced.")) return;
     setOpening(true);
     try {
       let c = remembered ?? { ...createNotepadCapture(userId, notesId), draftKey: item.key };

@@ -10,7 +10,7 @@ import { localDateKey } from "./localDate";
 import { useJournalVaultStore } from "@/stores/journalVaultStore";
 import { loadSketchDraft, listSketchDraftKeys } from "./sketchDraft";
 import { listPendingJournalSketchKeys, loadPendingJournalSketch, savePendingJournalSketch, clearPendingJournalSketch } from "./pendingJournalSketch";
-import { notepadDraftKey, forgetCapture, type Capture, type LibraryNotepad, type NotesLibraryItem } from "./notepadIdentity";
+import { notepadDraftKey, forgetCapture, recallCapture, type Capture, type LibraryNotepad, type NotesLibraryItem } from "./notepadIdentity";
 import type { Journal } from "./journals";
 
 export const NOTEPAD_PAGE_SIZE = 60;
@@ -134,6 +134,19 @@ export async function listNotepadRecovery(userId: string): Promise<RecoveryItem[
   const keys = new Set([...listSketchDraftKeys(userId), ...await listPendingJournalSketchKeys(userId)]);
   const items: RecoveryItem[] = [];
   for (const key of keys) {
+    const remembered = recallCapture(userId, key);
+    if (remembered) {
+      if (await journalEncryptionRequired(userId, remembered.journalId)) continue;
+    } else {
+      const ownerId = key.slice(userId.length + 1).split(":")[0];
+      if (/^[a-f0-9-]{36}$/i.test(ownerId)) {
+        const { data: owner, error } = await supabase.from("journal_entries")
+          .select("journal_id,entry_kind,e2e_encrypted").eq("id", ownerId).eq("user_id", userId).maybeSingle();
+        if (error) continue;
+        if (!owner || owner.e2e_encrypted || owner.entry_kind === "vent" ||
+            await journalEncryptionRequired(userId, owner.journal_id)) continue;
+      }
+    }
     const draft = loadSketchDraft(key);
     const hasInk = Boolean(draft?.strokes.length || draft?.notebook?.pages.some(p => p.strokes.length || p.backgroundImageDataUrl));
     const png = hasInk ? null : await loadPendingJournalSketch(key);

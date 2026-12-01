@@ -32,7 +32,7 @@ export default function NotepadRecognitionAction({ userId, entryId, storagePaths
     if (!text.trim() || saving) return;
     setSaving(true); setError("");
     try {
-      await requireJournalCloudAi(entryId);
+      await requireJournalCloudAi(entryId, userId);
       const queue = await openJournalDocument(userId, entryId);
       synchronizeJournalEditors(userId, entryId);
       if (!inserted.current) {

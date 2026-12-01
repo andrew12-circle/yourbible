@@ -279,9 +279,10 @@ function MobileJournalList({
   const { entries, setEntries, photoUrls, videoUrls, hasMore, loadError, mediaError, retryMedia, loading, loadingMore, load: loadEntries } = useJournalListController({
     userId: user?.id, journalId, excludeJournalIds: !journalId && notesJournalId ? [notesJournalId] : undefined, search: q,
   });
+  const protectedCapture = useJournalVaultStore(s=>s.e2eEnabled || Boolean(journalId && s.e2eRequiredJournalIds.has(journalId)));
   const notesReturnTo = "/journal/notes";
   const composeHref = useCallback(
-    (capture?: "video" | "dictate") => {
+    (capture?: "video" | "dictate" | "handwritten") => {
       const next = new URLSearchParams({ fresh: "1" });
       if (journalId) next.set("journalId", journalId);
       if (notesMode) next.set("returnTo", notesReturnTo);
@@ -362,7 +363,7 @@ function MobileJournalList({
   return (
     <JournalShell journalId={journalId} activeTab="list" totalCount={entries.length} subtitle={JOURNAL_PURPOSE}>
       <div className="grid grid-cols-2 gap-2 px-5 pt-3 sm:grid-cols-4">
-        <button type="button" onClick={()=>navigate(notesMode?"/journal/notes?capture=handwritten":journalHandwritingHref(journalId))}
+        <button type="button" onClick={()=>navigate(protectedCapture ? composeHref("handwritten") : notesMode?"/journal/notes?capture=handwritten":journalHandwritingHref(journalId))}
           className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#fff9c4] px-2 text-sm font-semibold text-slate-800 shadow-sm">
           <PenLine className="h-5 w-5" aria-hidden/> Handwritten
         </button>

@@ -1451,7 +1451,7 @@ export function useNewJournalEntryPage() {
     const nativeDraftOwner = isNativeJournalVideoDraftOwnerId(requestedNativeOwner)
       ? requestedNativeOwner
       : null;
-    const requestedAction = resumeVideo || captureAction === "video" || captureAction === "dictate";
+    const requestedAction = resumeVideo || captureAction === "video" || captureAction === "dictate" || captureAction === "handwritten";
     if (!requestedAction) {
       captureRequestHandledRef.current = false;
       return;
@@ -1483,6 +1483,8 @@ export function useNewJournalEntryPage() {
       } else {
         void triggerVideo();
       }
+    } else if (captureAction === "handwritten") {
+      void triggerHandwritten();
     } else {
       window.requestAnimationFrame(() => dictateRef.current?.toggle());
     }
@@ -1496,6 +1498,7 @@ export function useNewJournalEntryPage() {
     openNativeDraftVideo,
     params,
     triggerVideo,
+    triggerHandwritten,
     user?.id,
   ]);
 

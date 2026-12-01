@@ -38,11 +38,11 @@ export async function recognizeNotepads(userId: string, entryId: string, paths: 
   let attempted = 0, unreadable = 0;
   for (const [index, path] of [...new Set(paths)].entries()) {
     if (signal.aborted) throw new DOMException("Cancelled", "AbortError");
-    await requireJournalCloudAi(entryId);
+    await requireJournalCloudAi(entryId, userId);
     journalSketchStoragePath(userId, entryId, path);
     const url = await getSignedPhotoUrl(path);
     if (!url) throw new Error("Could not open the saved handwriting.");
-    const response = await fetch(refreshedSketchPreviewUrl(url), { signal, cache: "no-store" });
+    const response = await fetch(refreshedSketchPreviewUrl(url) ?? url, { signal, cache: "no-store" });
     if (!response.ok) throw new Error("Could not load a saved notepad.");
     const blob = await response.blob();
     const notebook = await readNotebookPng(blob);
@@ -57,7 +57,7 @@ export async function recognizeNotepads(userId: string, entryId: string, paths: 
       progress("Notepad " + (index+1) + " · page " + (pageIndex+1) + " of " + pages.length);
       const image = await renderPage(page);
       if (!image) continue;
-      await requireJournalCloudAi(entryId);
+      await requireJournalCloudAi(entryId, userId);
       if (signal.aborted) throw new DOMException("Cancelled", "AbortError");
       const { data, error } = await supabase.functions.invoke("journal-notepad-ocr", { body: { entry_id: entryId, storage_path: path, image } });
       if (error || !data?.ok || typeof data.text !== "string") throw new Error("Handwriting recognition is unavailable. Your original note is safe.");
