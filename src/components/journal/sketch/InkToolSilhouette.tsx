@@ -17,6 +17,7 @@ type Props = {
   accentColor?: string;
   variant?: "toolbar" | "chip";
   isNightMode?: boolean;
+  notepad?: boolean;
 };
 
 /** 34×54 soft glass tile with centered 30×46 glyph — no crop. */
@@ -25,7 +26,7 @@ export function InkToolSilhouette({
   active = false,
   accentColor,
   variant = "toolbar",
-  isNightMode = false,
+  notepad = false,
 }: Props) {
   if (variant === "chip") {
     return (
@@ -49,7 +50,7 @@ export function InkToolSilhouette({
         tool={tool}
         active={active}
         accentColor={accentColor}
-        className={GLYPH_CLASS}
+        className={notepad ? "h-[60px] w-[30px] shrink-0" : GLYPH_CLASS}
       />
     </span>
   );
@@ -63,6 +64,7 @@ export function InkToolSilhouetteSlot({
   label,
   onClick,
   isNightMode = false,
+  notepad = false,
 }: {
   tool: InkTool;
   active: boolean;
@@ -71,6 +73,7 @@ export function InkToolSilhouetteSlot({
   label: string;
   onClick: () => void;
   isNightMode?: boolean;
+  notepad?: boolean;
 }) {
   const isChip = variant === "chip";
   const showAppleDot =
@@ -106,17 +109,26 @@ export function InkToolSilhouetteSlot({
       aria-pressed={active}
       className={cn(
         "tool-tile relative grid shrink-0 place-items-center border-none transition-[transform,background] duration-200 ease-out",
-        "h-[54px] w-[34px] rounded-[10px]",
-        isNightMode
-          ? "bg-white/[0.12] shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_4px_10px_rgba(0,0,0,0.22)]"
-          : "bg-[rgba(255,255,255,0.58)] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_4px_10px_rgba(0,0,0,0.08)]",
-        active &&
-          (isNightMode
-            ? "bg-white/[0.22] -translate-y-[3px]"
-            : "bg-[rgba(255,255,255,0.82)] -translate-y-[3px]"),
-        !active && !isNightMode && "hover:bg-[rgba(255,255,255,0.68)]",
-        showAppleDot &&
-          "after:absolute after:bottom-[3px] after:left-1/2 after:h-1 after:w-1 after:-translate-x-1/2 after:rounded-full after:bg-[#007aff] after:content-['']",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff]",
+        notepad
+          ? cn(
+              "h-[68px] w-10 rounded-xl bg-transparent min-[820px]:w-12",
+              isNightMode ? "hover:bg-white/10" : "hover:bg-black/[0.045]",
+              active && "-translate-y-1",
+              active && (isNightMode ? "bg-white/10" : "bg-black/[0.035]"),
+              active && "after:absolute after:bottom-0 after:left-1/2 after:h-[3px] after:w-3 after:-translate-x-1/2 after:rounded-full after:bg-[#007aff] after:content-['']",
+            )
+          : cn(
+              "h-[54px] w-[34px] rounded-[10px]",
+              isNightMode
+                ? "bg-white/[0.12] shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_4px_10px_rgba(0,0,0,0.22)]"
+                : "bg-[rgba(255,255,255,0.58)] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_4px_10px_rgba(0,0,0,0.08)]",
+              active && (isNightMode
+                ? "bg-white/[0.22] -translate-y-[3px]"
+                : "bg-[rgba(255,255,255,0.82)] -translate-y-[3px]"),
+              !active && !isNightMode && "hover:bg-[rgba(255,255,255,0.68)]",
+              showAppleDot && "after:absolute after:bottom-[3px] after:left-1/2 after:h-1 after:w-1 after:-translate-x-1/2 after:rounded-full after:bg-[#007aff] after:content-['']",
+            ),
       )}
       style={{ touchAction: "manipulation" }}
     >
@@ -125,6 +137,7 @@ export function InkToolSilhouetteSlot({
         active={active}
         accentColor={accentColor}
         isNightMode={isNightMode}
+        notepad={notepad}
       />
     </button>
   );

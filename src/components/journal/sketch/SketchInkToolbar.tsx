@@ -90,7 +90,7 @@ type Props = {
   rulerVisible: boolean;
   snapToRuler: boolean;
   tabletPortrait?: boolean;
-  /** Phone / compact portrait — full-width ink dock with horizontal scroll. */
+  /** Reader-only compact ink dock. Notepad tools always wrap instead of scrolling. */
   compactInkLayout?: boolean;
   /** Collapsed pen chip alignment (artifact journal: top-left; Bible reader: top-right). */
   collapsedAnchor?: "center" | "start" | "end";
@@ -206,7 +206,6 @@ export default function SketchInkToolbar({
   drawWithFinger,
   rulerVisible,
   snapToRuler,
-  tabletPortrait = false,
   compactInkLayout = false,
   collapsedAnchor = "center",
   floatOverPaper = false,
@@ -254,17 +253,14 @@ export default function SketchInkToolbar({
   };
 
   const pillChrome = cn(
-    "sticky top-1 z-50 mx-auto flex min-w-0 shrink items-center gap-0 rounded-full px-2",
+    "sticky top-1 z-50 mx-auto flex min-w-0 shrink items-center gap-0 px-2",
     "border backdrop-blur-[36px] backdrop-saturate-[180%]",
-    isReader || compactInkLayout
+    isReader
       ? cn(
-          "h-[72px] w-full",
+          "h-[72px] w-full rounded-full",
           "max-w-[min(calc(100vw-env(safe-area-inset-left,0px)-env(safe-area-inset-right,0px)-0.75rem),640px)]",
         )
-      : cn(
-          "h-[78px] w-max max-w-[min(calc(100vw-1.5rem),640px)]",
-          tabletPortrait && "px-2.5",
-        ),
+      : "min-h-[82px] w-max max-w-[min(100%,900px)] rounded-[28px] py-2",
     isNightMode
       ? "border-white/[0.14] bg-[rgba(18,18,22,0.82)] shadow-[0_22px_56px_rgba(0,0,0,0.45),0_4px_12px_rgba(0,0,0,0.25),inset_0_1px_0_rgba(255,255,255,0.16),inset_0_-1px_0_rgba(0,0,0,0.4)]"
       : "border-[rgba(255,255,255,0.9)] bg-[rgba(255,255,255,0.82)] shadow-[0_20px_48px_rgba(0,0,0,0.16),0_4px_10px_rgba(0,0,0,0.08),inset_0_1px_0_rgba(255,255,255,0.98),inset_0_-1px_0_rgba(0,0,0,0.04)]",
@@ -401,18 +397,23 @@ export default function SketchInkToolbar({
       className={cn(
         "pointer-events-none z-50 flex justify-center",
         floatOverPaper
-          ? cn("absolute inset-x-0 px-3", atBottom ? isReader ? "bottom-2" : "bottom-[calc(env(safe-area-inset-bottom,0px)+0.75rem)]" : "top-2")
+          ? cn("absolute inset-x-0 px-[max(0.75rem,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px))]", atBottom ? isReader ? "bottom-2" : "bottom-[calc(env(safe-area-inset-bottom,0px)+0.75rem)]" : "top-2")
           : cn("sticky px-3", atBottom ? isReader ? "bottom-1" : "bottom-[calc(env(safe-area-inset-bottom,0px)+0.75rem)]" : "top-1"),
       )}
     >
       <div
         role="toolbar"
         aria-label={isReader ? "Bible page ink tools" : "Handwritten markup tools"}
-        className={cn(pillChrome, "pointer-events-auto overflow-hidden")}
+        className={cn(pillChrome, "pointer-events-auto", isReader && "overflow-hidden")}
         data-reader-ink-toolbar={isReader ? "" : undefined}
         style={{ touchAction: "manipulation" }}
       >
-        <div className="flex min-w-0 w-full max-w-full items-center gap-0 overflow-x-auto overscroll-x-contain scrollbar-hide">
+        <div className={cn(
+          "flex min-w-0 w-full max-w-full items-center",
+          isReader
+            ? "gap-0 overflow-x-auto overscroll-x-contain scrollbar-hide"
+            : "flex-wrap justify-center gap-x-1.5 gap-y-1.5",
+        )}>
         <ToolbarTray isNightMode={isNightMode} aria-label="Undo, redo, and eraser" className="shrink-0 gap-0.5 px-1">
           <PillCircleButton isNightMode={isNightMode} label="Undo" disabled={!hasStrokes} onClick={onUndo}>
             <Undo2 className="h-4 w-4" strokeWidth={2} />
@@ -436,39 +437,58 @@ export default function SketchInkToolbar({
           ) : null}
         </ToolbarTray>
 
-        <ToolbarDivider isNightMode={isNightMode} />
+        {isReader ? <ToolbarDivider isNightMode={isNightMode} /> : null}
 
-        <ScrollableInkToolStrip
-          isNightMode={isNightMode}
-          aria-label="Drawing tools"
-          className={cn(
-            isReader || compactInkLayout
-              ? "min-w-0 flex-1"
-              : "mr-3 min-w-0 max-w-[min(52vw,320px)] sm:max-w-none",
-            !isReader && !compactInkLayout && "mr-3",
-            isReader && !compactInkLayout && "mr-1 min-w-0 max-w-[min(42vw,240px)]",
-          )}
-          trayClassName={isNightMode ? "bg-white/[0.08]" : "bg-[rgba(255,255,255,0.32)]"}
-        >
-          {toolItems.map(({ id, label }) => {
-            const active = tool === id || (id === "ruler" && rulerVisible);
-            return (
+        {isReader ? (
+          <ScrollableInkToolStrip
+            isNightMode={isNightMode}
+            aria-label="Drawing tools"
+            className={cn(
+              "min-w-0 flex-1",
+              !compactInkLayout && "mr-1 max-w-[min(42vw,240px)]",
+            )}
+            trayClassName={isNightMode ? "bg-white/[0.08]" : "bg-[rgba(255,255,255,0.32)]"}
+          >
+            {toolItems.map(({ id, label }) => (
               <InkToolSilhouetteSlot
                 key={id}
                 tool={id}
-                active={active}
+                active={tool === id}
                 isNightMode={isNightMode}
-                accentColor={
-                  active && id !== "eraser" && id !== "ruler" && id !== "lasso" ? color : undefined
-                }
+                accentColor={tool === id && id !== "lasso" ? color : undefined}
                 label={label}
                 onClick={() => selectTool(id)}
               />
-            );
-          })}
-        </ScrollableInkToolStrip>
+            ))}
+          </ScrollableInkToolStrip>
+        ) : (
+          <div
+            role="group"
+            aria-label="Drawing tools"
+            data-notepad-tool-grid=""
+            className="order-first flex w-full min-w-0 max-w-full shrink-0 flex-wrap items-center justify-center gap-0.5 px-1 pt-1 sm:order-none sm:w-max"
+          >
+            {toolItems.map(({ id, label }) => {
+              const active = tool === id || (id === "ruler" && rulerVisible);
+              return (
+                <InkToolSilhouetteSlot
+                  key={id}
+                  tool={id}
+                  active={active}
+                  isNightMode={isNightMode}
+                  accentColor={
+                    active && id !== "eraser" && id !== "ruler" && id !== "lasso" ? color : undefined
+                  }
+                  label={label}
+                  notepad
+                  onClick={() => selectTool(id)}
+                />
+              );
+            })}
+          </div>
+        )}
 
-        <ToolbarDivider isNightMode={isNightMode} />
+        {isReader ? <ToolbarDivider isNightMode={isNightMode} /> : null}
 
         <ToolbarTray isNightMode={isNightMode} aria-label="Colors" className="shrink-0">
           <div className="grid grid-cols-3 gap-1 p-0.5" role="group">
@@ -512,7 +532,7 @@ export default function SketchInkToolbar({
           </div>
         </ToolbarTray>
 
-        <ToolbarDivider isNightMode={isNightMode} />
+        {isReader ? <ToolbarDivider isNightMode={isNightMode} /> : null}
 
         <ToolbarTray isNightMode={isNightMode} aria-label="Markup actions" className="shrink-0 gap-0.5 px-1">
           <PillCircleButton
