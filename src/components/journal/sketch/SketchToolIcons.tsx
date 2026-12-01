@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 export type SketchToolIconProps = {
@@ -7,237 +7,194 @@ export type SketchToolIconProps = {
   className?: string;
 };
 
-const SHADOW = "drop-shadow(0 4px 5px rgba(0,0,0,.18))";
-
-function IconSvg({
+/** Original, scalable tool artwork: upright nibs, realistic materials and quiet ink accents. */
+function ToolSvg({
   className,
   children,
 }: {
   className?: string;
-  children: React.ReactNode;
+  children: (gradient: (material: string) => string) => ReactNode;
 }) {
+  const id = useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  const gradient = (material: string) => "url(#" + id + "-" + material + ")";
   return (
     <svg
-      viewBox="0 0 32 48"
+      viewBox="0 0 32 64"
       fill="none"
-      className={cn("block h-full w-full", className)}
-      style={{ filter: SHADOW }}
-      aria-hidden
+      className={cn("block", className)}
+      style={{ filter: "drop-shadow(0 1.5px 1.6px rgba(0,0,0,.16))" }}
+      aria-hidden="true"
       shapeRendering="geometricPrecision"
     >
-      {children}
+      <defs>
+        <linearGradient id={id + "-white"}>
+          <stop stopColor="#c6c8cc" />
+          <stop offset=".19" stopColor="#e9eaed" />
+          <stop offset=".44" stopColor="#ffffff" />
+          <stop offset=".72" stopColor="#f4f4f6" />
+          <stop offset="1" stopColor="#bfc1c6" />
+        </linearGradient>
+        <linearGradient id={id + "-metal"}>
+          <stop stopColor="#858a91" />
+          <stop offset=".24" stopColor="#d9dce0" />
+          <stop offset=".48" stopColor="#f8fafc" />
+          <stop offset=".68" stopColor="#c9cdd2" />
+          <stop offset="1" stopColor="#858a91" />
+        </linearGradient>
+        <linearGradient id={id + "-graphite"}>
+          <stop stopColor="#40434a" />
+          <stop offset=".33" stopColor="#676a71" />
+          <stop offset=".55" stopColor="#55585f" />
+          <stop offset="1" stopColor="#24262b" />
+        </linearGradient>
+        <linearGradient id={id + "-wood"}>
+          <stop stopColor="#c99563" />
+          <stop offset=".4" stopColor="#f0d3ad" />
+          <stop offset=".65" stopColor="#e6bc8b" />
+          <stop offset="1" stopColor="#b47b49" />
+        </linearGradient>
+        <linearGradient id={id + "-rubber"}>
+          <stop stopColor="#d88f9b" />
+          <stop offset=".34" stopColor="#f5bbc4" />
+          <stop offset=".65" stopColor="#f9ccd2" />
+          <stop offset="1" stopColor="#d78f9b" />
+        </linearGradient>
+      </defs>
+      {children(gradient)}
     </svg>
   );
 }
 
-/** Apple Pencil — white barrel, tapered cone, metallic nib (tip up). */
-export function FinePenIcon({ className }: SketchToolIconProps) {
-  const id = useId().replace(/:/g, "");
-  const bodyId = `${id}-apBody`;
-  const taperId = `${id}-apTaper`;
-  const nibId = `${id}-apNib`;
-
+export function FinePenIcon({ className, accentColor = "#202124" }: SketchToolIconProps) {
   return (
-    <IconSvg className={className}>
-      <defs>
-        <linearGradient id={bodyId} x1="10" y1="4" x2="22" y2="4" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#ECECEF" />
-          <stop offset="0.45" stopColor="#FFFFFF" />
-          <stop offset="1" stopColor="#DADADF" />
-        </linearGradient>
-        <linearGradient id={taperId} x1="11" y1="22" x2="21" y2="38" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#FAFAFC" />
-          <stop offset="1" stopColor="#EBEBF0" />
-        </linearGradient>
-        <linearGradient id={nibId} x1="14" y1="38" x2="18" y2="47" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#B8B8BE" />
-          <stop offset="0.35" stopColor="#F4F4F6" />
-          <stop offset="0.65" stopColor="#D8D8DE" />
-          <stop offset="1" stopColor="#9E9EA8" />
-        </linearGradient>
-      </defs>
-      <g transform="rotate(180 16 24)">
-        <rect x="11" y="4" width="10" height="18" rx="5" fill={`url(#${bodyId})`} />
-        <rect x="12.4" y="6" width="1.8" height="14" rx="0.9" fill="#FFFFFF" opacity="0.65" />
-        <ellipse cx="16" cy="22" rx="5.2" ry="0.75" fill="#C8C8D0" opacity="0.55" />
-        <path d="M11 22.4 H21 L17.8 37.2 H14.2 Z" fill={`url(#${taperId})`} />
-        <path d="M11.6 23.2 L14.4 36.4" stroke="#FFFFFF" strokeWidth="0.7" opacity="0.35" strokeLinecap="round" />
-        <path d="M14.2 37.2 H17.8 L16 47 Z" fill={`url(#${nibId})`} />
-        <path d="M15.1 39.5 L16 45.8" stroke="#FFFFFF" strokeWidth="0.55" opacity="0.75" strokeLinecap="round" />
-      </g>
-    </IconSvg>
+    <ToolSvg className={className}>
+      {(g) => (
+        <>
+          <path d="M10.5 26H21.5V57.2Q21.5 61 18 61H14Q10.5 61 10.5 57.2Z" fill={g("white")} stroke="#a4a7ad" strokeWidth=".45" />
+          <path d="M10.5 26L13.5 15H18.5L21.5 26Z" fill={g("white")} stroke="#a4a7ad" strokeWidth=".4" />
+          <path d="M13.5 15L15.3 6.2Q16 4.5 16.7 6.2L18.5 15Z" fill={g("metal")} stroke="#858a91" strokeWidth=".4" />
+          <path d="M15.4 6.2V3.6Q16 2.5 16.6 3.6V6.2Z" fill={accentColor} />
+          <path d="M11 28H21V30.8H11Z" fill={accentColor} />
+          <path d="M13 33V56" stroke="white" strokeWidth=".8" strokeLinecap="round" opacity=".8" />
+          <path d="M11 57H21" stroke="#a9abb0" strokeWidth=".45" opacity=".65" />
+        </>
+      )}
+    </ToolSvg>
   );
 }
 
-export function FountainPenIcon({
-  accentColor = "#111827",
-  className,
-}: SketchToolIconProps) {
-  const id = useId().replace(/:/g, "");
-  const nibId = `${id}-nib`;
-
+export function FountainPenIcon({ className, accentColor = "#202124" }: SketchToolIconProps) {
   return (
-    <IconSvg className={className}>
-      <defs>
-        <linearGradient id={nibId} x1="9" y1="3" x2="23" y2="3" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#D1D5DB" />
-          <stop offset=".5" stopColor="#F9FAFB" />
-          <stop offset="1" stopColor="#9CA3AF" />
-        </linearGradient>
-      </defs>
-      <path
-        d="M16 3C20 10 23 17 23 25C23 30 20 34 16 37C12 34 9 30 9 25C9 17 12 10 16 3Z"
-        fill={`url(#${nibId})`}
-      />
-      <path d="M16 8V30" stroke="#6B7280" strokeWidth="1.2" />
-      <circle cx="16" cy="25" r="2" fill="#111827" />
-      <rect x="10" y="35" width="12" height="9" rx="3" fill={accentColor} />
-      <rect x="10" y="42" width="12" height="3" rx="1.5" fill="white" opacity=".8" />
-    </IconSvg>
+    <ToolSvg className={className}>
+      {(g) => (
+        <>
+          <path d="M9.5 30H22.5V56.5Q22.5 61 18.5 61H13.5Q9.5 61 9.5 56.5Z" fill={g("white")} stroke="#a4a7ad" strokeWidth=".45" />
+          <path d="M11 20H21L22.5 31H9.5Z" fill={g("graphite")} />
+          <path d="M16 3L22 16Q22.5 20 19 24H13Q9.5 20 10 16Z" fill={g("metal")} stroke="#777c84" strokeWidth=".45" />
+          <path d="M16 4V15.5" stroke={accentColor} strokeWidth=".85" strokeLinecap="round" />
+          <circle cx="16" cy="16.5" r="1.15" fill={accentColor} />
+          <path d="M10 31H22V34H10Z" fill={accentColor} />
+          <path d="M12 38V56" stroke="white" strokeWidth=".8" strokeLinecap="round" opacity=".8" />
+        </>
+      )}
+    </ToolSvg>
   );
 }
 
-export function MarkerIcon({
-  accentColor = "#FF3B30",
-  className,
-}: SketchToolIconProps) {
-  const id = useId().replace(/:/g, "");
-  const bodyId = `${id}-markerBody`;
-
+export function MarkerIcon({ className, accentColor = "#e44949" }: SketchToolIconProps) {
   return (
-    <IconSvg className={className}>
-      <defs>
-        <linearGradient id={bodyId} x1="8" y1="18" x2="24" y2="18" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#52525B" />
-          <stop offset=".5" stopColor="#18181B" />
-          <stop offset="1" stopColor="#050505" />
-        </linearGradient>
-      </defs>
-      <path d="M9 6H23L21 18H11L9 6Z" fill={accentColor} />
-      <path d="M11 18H21L24 43H8L11 18Z" fill={`url(#${bodyId})`} />
-      <rect x="8" y="26" width="16" height="5" rx="1.5" fill={accentColor} />
-      <path d="M10 43H22L20 47H12L10 43Z" fill="#111" />
-    </IconSvg>
+    <ToolSvg className={className}>
+      {(g) => (
+        <>
+          <path d="M8 30H24V56Q24 61 19 61H13Q8 61 8 56Z" fill={g("white")} stroke="#a4a7ad" strokeWidth=".45" />
+          <path d="M10.5 18H21.5L24 30H8Z" fill={g("white")} stroke="#a4a7ad" strokeWidth=".45" />
+          <path d="M12 9L20 5L21 18H11Z" fill={accentColor} />
+          <path d="M12 9L20 5" stroke="#18181b" strokeWidth=".55" opacity=".25" />
+          <path d="M8.5 31H23.5V35H8.5Z" fill={accentColor} />
+          <path d="M11 38V55" stroke="white" strokeWidth="1" strokeLinecap="round" opacity=".8" />
+          <path d="M8.5 56H23.5" stroke="#9da0a6" strokeWidth=".45" opacity=".7" />
+        </>
+      )}
+    </ToolSvg>
   );
 }
 
-export function PencilIcon({ className }: SketchToolIconProps) {
-  const id = useId().replace(/:/g, "");
-  const woodId = `${id}-wood`;
-  const bodyId = `${id}-pencilBody`;
-
+export function PencilIcon({ className, accentColor = "#4b4d52" }: SketchToolIconProps) {
   return (
-    <IconSvg className={className}>
-      <defs>
-        <linearGradient id={woodId} x1="8" y1="3" x2="24" y2="20" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#FDE68A" />
-          <stop offset=".55" stopColor="#FDBA74" />
-          <stop offset="1" stopColor="#C2410C" />
-        </linearGradient>
-        <linearGradient id={bodyId} x1="8" y1="20" x2="24" y2="20" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#3F3F46" />
-          <stop offset=".5" stopColor="#18181B" />
-          <stop offset="1" stopColor="#050505" />
-        </linearGradient>
-      </defs>
-      <path d="M16 3L24 20H8L16 3Z" fill={`url(#${woodId})`} />
-      <path d="M16 3L19 10H13L16 3Z" fill="#111827" />
-      <rect x="8" y="20" width="16" height="25" rx="5" fill={`url(#${bodyId})`} />
-      <path d="M13 20V45M19 20V45" stroke="#27272A" strokeWidth="1.2" opacity=".65" />
-    </IconSvg>
+    <ToolSvg className={className}>
+      {(g) => (
+        <>
+          <path d="M10 22H22V57.5L19 61H13L10 57.5Z" fill={g("graphite")} stroke="#2d3035" strokeWidth=".4" />
+          <path d="M10 22L16 4L22 22L19 24L16 22L13 24Z" fill={g("wood")} stroke="#bb8e62" strokeWidth=".35" />
+          <path d="M16 3L18.5 11H13.5Z" fill={accentColor} stroke="#24262b" strokeWidth=".35" />
+          <path d="M13 24V57M19 24V57" stroke="#e5e7eb" strokeWidth=".65" opacity=".23" />
+          <path d="M10.5 53H21.5V56.5H10.5Z" fill={accentColor} stroke="#a1a1aa" strokeWidth=".3" />
+          <path d="M13 61H19" stroke="#27272a" strokeWidth=".5" />
+        </>
+      )}
+    </ToolSvg>
   );
 }
 
-export function HighlighterIcon({ className }: SketchToolIconProps) {
-  const id = useId().replace(/:/g, "");
-  const gradId = `${id}-highlighter`;
-
+export function HighlighterIcon({ className, accentColor = "#f6ce35" }: SketchToolIconProps) {
   return (
-    <IconSvg className={className}>
-      <defs>
-        <linearGradient id={gradId} x1="9" y1="14" x2="23" y2="42" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#FEF08A" />
-          <stop offset=".5" stopColor="#FACC15" />
-          <stop offset="1" stopColor="#CA8A04" />
-        </linearGradient>
-      </defs>
-      <path d="M12 5L25 0L23 14H12V5Z" fill="#FACC15" />
-      <rect x="9" y="14" width="14" height="28" rx="4" fill={`url(#${gradId})`} />
-      <rect x="7" y="36" width="18" height="9" rx="3" fill="#EAB308" />
-      <path d="M9 45H23L21 48H11L9 45Z" fill="#B45309" />
-    </IconSvg>
+    <ToolSvg className={className}>
+      {(g) => (
+        <>
+          <path d="M7.5 29H24.5V55.5Q24.5 61 19 61H13Q7.5 61 7.5 55.5Z" fill={g("white")} stroke="#a4a7ad" strokeWidth=".45" />
+          <path d="M10 17H22L24.5 29H7.5Z" fill={g("white")} stroke="#a4a7ad" strokeWidth=".4" />
+          <path d="M11 8L21 3.5V17H11Z" fill={accentColor} />
+          <path d="M11 8L21 3.5" stroke="#806000" strokeWidth=".5" opacity=".4" />
+          <path d="M8 30H24V37H8Z" fill={accentColor} />
+          <rect x="10" y="40" width="12" height="13" rx="2.5" fill={accentColor} opacity=".15" />
+          <path d="M10.5 39V55" stroke="white" strokeWidth=".85" strokeLinecap="round" opacity=".85" />
+        </>
+      )}
+    </ToolSvg>
   );
 }
 
 export function EraserIcon({ className }: SketchToolIconProps) {
-  const id = useId().replace(/:/g, "");
-  const gradId = `${id}-eraser`;
-
   return (
-    <IconSvg className={className}>
-      <defs>
-        <linearGradient id={gradId} x1="9" y1="8" x2="23" y2="42" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#FDA4AF" />
-          <stop offset=".55" stopColor="#F472B6" />
-          <stop offset="1" stopColor="#DB2777" />
-        </linearGradient>
-      </defs>
-      <rect x="9" y="8" width="14" height="34" rx="7" fill={`url(#${gradId})`} />
-      <rect x="9" y="29" width="14" height="4" fill="#EC4899" opacity=".45" />
-      <rect x="12" y="11" width="4" height="24" rx="2" fill="white" opacity=".22" />
-    </IconSvg>
+    <ToolSvg className={className}>
+      {(g) => (
+        <>
+          <path d="M8.5 24H23.5V56.5Q23.5 61 19 61H13Q8.5 61 8.5 56.5Z" fill={g("white")} stroke="#a4a7ad" strokeWidth=".45" />
+          <path d="M8.5 24V12Q8.5 5 16 5Q23.5 5 23.5 12V24Z" fill={g("rubber")} stroke="#cf8a97" strokeWidth=".5" />
+          <path d="M8.5 24H23.5V27.5H8.5Z" fill={g("metal")} />
+          <path d="M11.5 32V55" stroke="white" strokeWidth=".85" strokeLinecap="round" opacity=".8" />
+        </>
+      )}
+    </ToolSvg>
   );
 }
 
-const RULER_TICKS: { y: number; long: boolean }[] = [
-  { y: 9, long: true },
-  { y: 14, long: false },
-  { y: 19, long: true },
-  { y: 24, long: false },
-  { y: 29, long: true },
-  { y: 34, long: false },
-  { y: 39, long: true },
-];
-
 export function RulerIcon({ className }: SketchToolIconProps) {
-  const id = useId().replace(/:/g, "");
-  const gradId = `${id}-ruler`;
-
   return (
-    <IconSvg className={className}>
-      <defs>
-        <linearGradient id={gradId} x1="13" y1="3" x2="19" y2="3" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#9CA3AF" />
-          <stop offset=".5" stopColor="#6B7280" />
-          <stop offset="1" stopColor="#374151" />
-        </linearGradient>
-      </defs>
-      <rect x="13" y="3" width="6" height="42" rx="1.5" fill={`url(#${gradId})`} />
-      {RULER_TICKS.map(({ y, long }) => (
-        <path
-          key={y}
-          d={`M13 ${y}H${long ? 18 : 15.5}`}
-          stroke="white"
-          strokeWidth="1.2"
-          opacity=".88"
-        />
-      ))}
-    </IconSvg>
+    <ToolSvg className={className}>
+      {(g) => (
+        <>
+          <rect x="9" y="4" width="14" height="56" rx="2.5" fill={g("white")} fillOpacity=".82" stroke="#9da0a6" strokeWidth=".65" />
+          <path d="M20.5 7V57" stroke="white" strokeWidth=".75" opacity=".8" />
+          {Array.from({ length: 12 }, (_, i) => (
+            <path key={i} d={"M9.5 " + (8 + i * 4.3) + "H" + (i % 2 ? 14 : 17)} stroke="#646971" strokeWidth=".85" strokeLinecap="round" />
+          ))}
+        </>
+      )}
+    </ToolSvg>
   );
 }
 
 export function LassoIcon({ className }: SketchToolIconProps) {
+  const loop = "M9 41C1 35 5 21 15 20C25 19 31 29 25 38C21 44 12 45 9 41L5 49";
   return (
-    <IconSvg className={className}>
-      <circle
-        cx="16"
-        cy="26"
-        r="11.5"
-        stroke="#374151"
-        strokeWidth="2.35"
-        strokeLinecap="round"
-        strokeDasharray="4.5 3.5"
-      />
-    </IconSvg>
+    <ToolSvg className={className}>
+      {() => (
+        <>
+          <path d={loop} stroke="#ffffff" strokeWidth="4" strokeLinecap="round" strokeDasharray="3.4 3.1" opacity=".8" />
+          <path d={loop} stroke="#62666e" strokeWidth="2.2" strokeLinecap="round" strokeDasharray="3.4 3.1" />
+        </>
+      )}
+    </ToolSvg>
   );
 }
