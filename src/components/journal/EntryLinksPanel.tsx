@@ -24,6 +24,7 @@ function guessChapter(ref: string): number {
 
 function OutgoingChip({ link }: { link: EntryLink }) {
   const ref = link.target_ref as Record<string, unknown>;
+  const notepadId = ref.link_type === "notepad" && typeof ref.notepad_id === "string" ? ref.notepad_id : null;
   const [label, setLabel] = useState(link.target_kind);
 
   useEffect(() => {
@@ -82,6 +83,7 @@ function OutgoingChip({ link }: { link: EntryLink }) {
   const to = (() => {
     switch (link.target_kind as LinkKind) {
       case "entry": {
+        if (notepadId) return "/journal/notes?notepad="+encodeURIComponent(notepadId);
         const id = String(ref.entry_id ?? "");
         return id ? `/journal/${id}` : "/journal";
       }
@@ -129,8 +131,8 @@ function OutgoingChip({ link }: { link: EntryLink }) {
       className="text-xs px-2.5 py-1 rounded-full bg-violet-100 text-violet-900 dark:bg-violet-950/50 dark:text-violet-200 hover:opacity-80 transition inline-flex items-center gap-1"
     >
       <Link2 className="w-3 h-3" />
-      <span className="opacity-60">{kindLabel}</span>
-      {label}
+      <span className="opacity-60">{notepadId ? "notepad" : kindLabel}</span>
+      {notepadId ? "Open linked notepad" : label}
     </Link>
   );
 }

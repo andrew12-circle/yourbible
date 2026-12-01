@@ -13,6 +13,17 @@ export type EntryDisplayInput = {
   entry_kind?: string | null;
 };
 
+const FAILED_HANDWRITING = /^no readable handwriting in this sketch\.?$/i;
+
+/** Historical OCR failures are not user-authored content or document titles. */
+export function isFailedHandwritingTitle(title: string | null | undefined) {
+  return FAILED_HANDWRITING.test(title?.trim() ?? "");
+}
+
+export function stripFailedSketchTranscription(body: string) {
+  return body.replace(/(?:\r?\n)*<!-- sketch-tx:[^>]* -->\s*---\s*\*\*From your sketch\*\*[^\n]*\n+\s*No readable handwriting in this sketch\.?(?=\s*(?:$|<!-- sketch-tx:))/gi, "").trimEnd();
+}
+
 const SKETCH_HEADER = /^\*\*From your sketch\*\*[^\n]*\n+/im;
 const CHAT_LINE = /^\*\*(You|AI)\*\*:?\s*/i;
 const MARKDOWN_NOISE = /^#{1,6}\s+|^>\s+|^[-*]\s+/;
@@ -27,7 +38,7 @@ export function extractReadableProse(
 
   if (!body?.trim()) return summary?.trim() ?? "";
 
-  let text = body;
+  let text = stripFailedSketchTranscription(body);
   const markerIdx = text.indexOf(CHAT_EXPORT_MARKER);
   if (markerIdx >= 0) text = text.slice(0, markerIdx);
 
@@ -45,7 +56,7 @@ export function extractReadableProse(
         .replace(CHAT_LINE, "")
         .trim(),
     )
-    .filter((l) => l && l !== "---");
+    .filter((l) => l && l !== "---" && !FAILED_HANDWRITING.test(l));
 
   return lines.join(" ").replace(/\s+/g, " ").trim();
 }
@@ -70,7 +81,7 @@ export function entryFallbackTitle(
 
 export function entryDisplayTitle(entry: EntryDisplayInput): string {
   const title = entry.title?.trim();
-  if (title) return title;
+  if (title && !isFailedHandwritingTitle(title)) return title;
 
   const chat = getChatJournalPreview(entry.body, entry.summary);
   if (chat) return chat.slice(0, 80);
@@ -101,7 +112,7 @@ export function entryDisplayPreview(entry: EntryDisplayInput): string {
     if (rest.length >= 20) return rest.slice(0, 220);
     return "";
   }
-  return entryListPreview(entry.body ?? "", entry.title ?? null, entry.summary);
+  return entryListPreview(stripFailedSketchTranscription(entry.body ?? ""), isFailedHandwritingTitle(entry.title) ? null : entry.title ?? null, entry.summary);
 }
 
 const PLACEHOLDER_ENTRY_TITLES =
@@ -111,7 +122,7 @@ const VIDEO_JOURNAL_STAMP = /^Video journal\s·/i;
 
 export function isPlaceholderJournalTitle(title: string | null | undefined): boolean {
   const t = title?.trim() ?? "";
-  return !t || PLACEHOLDER_ENTRY_TITLES.test(t);
+  return !t || isFailedHandwritingTitle(t) || PLACEHOLDER_ENTRY_TITLES.test(t);
 }
 
 export function isVideoJournalStampTitle(title: string | null | undefined): boolean {

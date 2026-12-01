@@ -21,11 +21,9 @@ import { getSignedPhotoUrls } from "@/lib/journal/photos";
 import { shouldSuggestJournalPhotos } from "@/lib/journal/suggestPhotos";
 import { autosaveSketchPhoto, isJournalSketchAsset } from "@/lib/journal/sketchPhotos";
 import { refreshedSketchPreviewUrl } from "@/lib/journal/sketchAsset";
-import {
-  transcribeEntrySketchPaths,
-  upsertSketchAndTranscribe,
-} from "@/lib/journal/sketchTranscription";
+import { savePendingJournalSketch, clearPendingJournalSketch } from "@/lib/journal/pendingJournalSketch";
 import { getDefaultJournalId } from "@/lib/journal/journals";
+import { clearSketchDraft } from "@/lib/journal/sketchDraft";
 import { fetchJournalEntryDetail, insertJournalEntry, updateJournalEntry } from "@/lib/journal/journalEntryDb";
 import { mergeInlineTags } from "@/lib/journal/inlineMarkers";
 import {
@@ -153,7 +151,7 @@ export function useNewJournalEntryPage() {
   const [responseDepth, setResponseDepth] = useState<ResponseDepthSetting>(() =>
     readResponseDepthSetting(JOURNAL_RESPONSE_DEPTH_STORAGE_KEY),
   );
-  const [journalId, setJournalId] = useState<string | null>(null);
+  const [journalId, setJournalId] = useState<string | null>(() => params.get("journalId"));
   const [promptId, setPromptId] = useState<string | null>(null);
   const [lat, setLat] = useState<number | null>(null);
   const [lng, setLng] = useState<number | null>(null);
@@ -219,16 +217,20 @@ export function useNewJournalEntryPage() {
     enabled: () => voiceRepliesRef.current,
     mounted: () => mountedRef.current,
   }));
+  // A new route has a new capture identity. Old drafts remain recoverable,
+  // rather than being silently adopted by the next journal or Notes capture.
+  const captureScope = useRef(crypto.randomUUID());
   const sketchDraftKey = useMemo(
-    () => pendingJournalSketchKey(user?.id, editId, null),
-    [editId, user?.id],
+    () => editId || params.get("resumeDraft") === "1"
+      ? pendingJournalSketchKey(user?.id, editId, null)
+      : `${user?.id ?? "anonymous"}:capture:${captureScope.current}`,
+    [editId, user?.id, params],
   );
   const {
     pendingFiles,
     setPendingFiles,
     addPendingFiles,
-    savePendingSketchFile,
-    removePendingFile,
+     removePendingFile,
     clearStoredPendingSketch,
   } = usePendingJournalSketchAttachment({
     userId: user?.id,
@@ -335,6 +337,7 @@ export function useNewJournalEntryPage() {
     isListening,
     getSnapshot: getComposeSnapshot,
     enabled: !inlineChatMode,
+    skipLocalRestore: !editId && params.get("resumeDraft") !== "1",
     onDocumentChange: (patch) => {
       if ("title" in patch) setTitle(String(patch.title ?? ""));
       if ("summary" in patch) setSummary(String(patch.summary ?? ""));
@@ -748,7 +751,7 @@ export function useNewJournalEntryPage() {
     (async () => {
       if (!journalId) {
         const def = await getDefaultJournalId(user.id);
-        if (def) setJournalId(def);
+        if (def) setJournalId(current => current ?? def);
       }
       if (lat == null && !locationName) {
         const ctx = await getCurrentContext();
@@ -877,7 +880,10 @@ export function useNewJournalEntryPage() {
     partitionJournalPhotos(existingPhotos);
   const pendingSketches = pendingFiles.filter((f) => isJournalSketchAsset(f.name));
   const pendingAttachments = pendingFiles.filter((f) => !isJournalSketchAsset(f.name));
-  const { notepadSource, chooseNotepadSource } = useJournalNotepadSource(existingSketches, pendingSketches[0]);
+  const { notepadSource, chooseNotepadSource, chooseNewNotepad } = useJournalNotepadSource(existingSketches, pendingSketches[0]);
+  const activeSketchDraftKey = notepadSource?.storage_path
+    ? `${pendingJournalSketchKey(user?.id, editId)}:${notepadSource.storage_path}`
+    : `${sketchDraftKey}:${notepadSource?.id ?? "blank"}`;
   const hasJournalPhotos = existingAttachments.length > 0 || pendingAttachments.length > 0;
   const showPhotoSuggestion = useMemo(
     () =>
@@ -1177,36 +1183,6 @@ export function useNewJournalEntryPage() {
       try {
         await attachJournalPhotos(user.id, entryId, pendingFiles);
         setPendingFiles((files) => files.filter((file) => !pendingFiles.includes(file)));
-        const { data: photoRows } = await supabase
-          .from("journal_photos")
-          .select("storage_path")
-          .eq("entry_id", entryId!);
-        const { sketches } = partitionJournalPhotos(photoRows ?? []);
-        if (sketches.length) {
-          setBusyLabel("Reading handwriting");
-          const tx = await transcribeEntrySketchPaths(
-            entryId!,
-            sketches.map((s) => s.storage_path),
-          );
-          if (!tx.ok) {
-            toast({
-              title: hasPendingSketchUpload ? "Notepad saved" : "Photos saved",
-              description: tx.error,
-              variant: "destructive",
-            });
-          } else if (tx.transcribed > 0 || tx.title) {
-            const refreshed = await refreshJournalDocument(user.id, entryId!);
-            toast({
-              title: tx.title || refreshed?.title ? "Entry named and transcribed" : "Handwritten note transcribed",
-              description:
-                tx.title || refreshed?.title
-                  ? `"${tx.title ?? refreshed?.title}" — ${refreshed?.summary ? "summary and full text" : "full text"} added.`
-                  : refreshed?.summary
-                    ? "Summary and full text were added to your entry."
-                    : "Handwriting was added to your journal body.",
-            });
-          }
-        }
         if (hasPendingSketchUpload) {
           await clearStoredPendingSketch();
         }
@@ -1341,8 +1317,13 @@ export function useNewJournalEntryPage() {
   const triggerAudio = useCallback(() => dictateRef.current?.toggle(), []);
   const triggerPrompts = useCallback(() => navigate("/journal/prompts"), [navigate]);
   const triggerHandwritten = useCallback(async (sketch?: JournalSketchPhoto) => {
-    if (await chooseNotepadSource(sketch)) setSketchOpen(true);
-  }, [chooseNotepadSource]);
+    if (sketch || (!editId && pendingSketches.length > 0)) {
+      if (await chooseNotepadSource(sketch)) setSketchOpen(true);
+      return;
+    }
+    chooseNewNotepad(user?.id, editId ?? undefined);
+    setSketchOpen(true);
+  }, [chooseNotepadSource, chooseNewNotepad, editId, pendingSketches.length, user?.id]);
 
   const focusBodyEditor = useCallback(() => {
     composerLockScrollYRef.current = window.scrollY;
@@ -1470,7 +1451,7 @@ export function useNewJournalEntryPage() {
     const nativeDraftOwner = isNativeJournalVideoDraftOwnerId(requestedNativeOwner)
       ? requestedNativeOwner
       : null;
-    const requestedAction = resumeVideo || captureAction === "video" || captureAction === "dictate";
+    const requestedAction = resumeVideo || captureAction === "video" || captureAction === "dictate" || captureAction === "handwritten";
     if (!requestedAction) {
       captureRequestHandledRef.current = false;
       return;
@@ -1502,6 +1483,8 @@ export function useNewJournalEntryPage() {
       } else {
         void triggerVideo();
       }
+    } else if (captureAction === "handwritten") {
+      void triggerHandwritten();
     } else {
       window.requestAnimationFrame(() => dictateRef.current?.toggle());
     }
@@ -1515,6 +1498,7 @@ export function useNewJournalEntryPage() {
     openNativeDraftVideo,
     params,
     triggerVideo,
+    triggerHandwritten,
     user?.id,
   ]);
 
@@ -1653,89 +1637,41 @@ export function useNewJournalEntryPage() {
     addPendingFiles(Array.from(files ?? []));
   }, [addPendingFiles]);
 
-  const handleSketchAutosave = useCallback(
-    async (file: File) => {
-      if (!editId || !user) throw new Error("Sign in and reopen this journal entry to save your notepad.");
-      const r = await autosaveSketchPhoto(user.id, editId, file, notepadSource?.storage_path || undefined);
-      const urls = await getSignedPhotoUrls([r.storage_path]);
-      setExistingPhotos((prev) => {
-        const rest = prev.filter((p) => p.storage_path !== r.storage_path);
-        return [
-          ...rest,
-          {
-            id: r.photo_id ?? `sketch-${editId}`,
-            storage_path: r.storage_path,
-            url: refreshedSketchPreviewUrl(urls[r.storage_path]),
-          },
-        ];
-      });
-      setPendingFiles((arr) => arr.filter((f) => !isJournalSketchAsset(f.name)));
-    },
-    [editId, user, notepadSource?.storage_path],
-  );
-
-  const handleSketchSave = useCallback(
-    async (file: File) => {
-      if (editId && !user) throw new Error("Sign in to save this notepad.");
-      if (editId && user) {
-        toast({
-          title: "Reading your handwritten note…",
-          description: "AI is transcribing your handwriting.",
-        });
-        const r = await upsertSketchAndTranscribe(user.id, editId, file, notepadSource?.storage_path || undefined);
-        const urls = await getSignedPhotoUrls([r.storage_path]);
-        setExistingPhotos((prev) => {
-          const rest = prev.filter((p) => p.storage_path !== r.storage_path);
-          return [
-            ...rest,
-            {
-              id: r.photo_id ?? `sketch-${editId}`,
-              storage_path: r.storage_path,
-              url: refreshedSketchPreviewUrl(urls[r.storage_path]),
-            },
-          ];
-        });
-        setPendingFiles((arr) => arr.filter((f) => !isJournalSketchAsset(f.name)));
-        if (!r.ok) {
-          toast({
-            title: "Transcription failed",
-            description: r.error ?? "Your sketch was saved — try again.",
-            variant: "destructive",
-          });
-          return;
-        }
-        if (r.skipped) {
-          toast({ title: "Notepad saved" });
-          return;
-        }
-        await refreshJournalDocument(user.id, editId);
-        toast({
-          title: r.title ? "Entry named and transcribed" : "Handwritten note transcribed",
-          description: r.title
-            ? `"${r.title}" — ${r.summary ? "summary and full text" : "text"} added to your entry.`
-            : r.summary
-              ? "Summary and full text were added to your entry."
-              : "Text was added to your journal body.",
-        });
-        return;
-      }
-      await savePendingSketchFile(file);
-    },
-    [editId, user, savePendingSketchFile, notepadSource?.storage_path],
-  );
-
-  const handleSketchUnsavedExit = useCallback(async (file: File) => {
-    if (editId) {
-      if (!user) throw new Error("Sign in to save this notepad.");
-      await handleSketchAutosave(file);
-      return;
+  const handleSketchAutosave = useCallback(async (file: File) => {
+    if (!user || !notepadSource) throw new Error("Sign in and open a notepad before saving.");
+    // Persist the exact editable PNG before the first cloud operation.
+    await savePendingJournalSketch(activeSketchDraftKey, file);
+    let targetId = editId;
+    if (!targetId) {
+      const selectedJournal = journalId ?? await getDefaultJournalId(user.id);
+      if (!selectedJournal) throw new Error("Choose a journal before saving this notepad.");
+      const result = await flushComposeSave({ patch: { journal_id: selectedJournal }, silent: true });
+      if (!result.ok) throw result.error;
+      targetId = result.entryId;
     }
-    await savePendingSketchFile(file);
-    toast({
-      title: "Notepad kept",
-      description: "Save your entry to attach it to your journal.",
-    });
-  }, [editId, user, handleSketchAutosave, savePendingSketchFile]);
+    const path = notepadSource.storage_path || `${user.id}/${targetId}/sketch-${notepadSource.id === "pending" ? captureScope.current : notepadSource.id}.png`;
+    const r = await autosaveSketchPhoto(user.id, targetId, file, path);
+    const urls = await getSignedPhotoUrls([r.storage_path]);
+    setExistingPhotos(prev => [...prev.filter(p => p.storage_path !== r.storage_path), {
+      id: r.photo_id ?? notepadSource.id, storage_path: r.storage_path,
+      url: refreshedSketchPreviewUrl(urls[r.storage_path]),
+    }]);
+    await clearPendingJournalSketch(activeSketchDraftKey);
+    // SketchPad clears the vector draft only after the matching autosave revision is acknowledged.
+    if (notepadSource.id === "pending") {
+      setPendingFiles(arr => arr.filter(f => !isJournalSketchAsset(f.name)));
+      await clearStoredPendingSketch();
+    }
+    window.dispatchEvent(new Event("yourbible:journal-attachments-recovered"));
+  }, [user, editId, journalId, flushComposeSave, notepadSource, activeSketchDraftKey, clearStoredPendingSketch, setPendingFiles]);
+
+  const handleSketchSave = useCallback(async (file: File) => {
+    await handleSketchAutosave(file);
+    clearSketchDraft(activeSketchDraftKey);
+    toast({ title: "Notepad saved", description: "Your editable pages are saved in this journal." });
+  }, [handleSketchAutosave, activeSketchDraftKey]);
+
+  const handleSketchUnsavedExit = handleSketchSave;
 
   return {
     cloudAiAllowed,
@@ -1830,7 +1766,7 @@ export function useNewJournalEntryPage() {
     existingAttachments,
     pendingSketches,
     pendingAttachments,
-    sketchDraftKey,
+    sketchDraftKey: activeSketchDraftKey,
     notepadSource,
     save,
     sendToAi,

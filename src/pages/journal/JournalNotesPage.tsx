@@ -7,6 +7,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import JournalsRail from "@/components/journal/JournalsRail";
 import JournalDeskLayout from "@/components/journal/JournalDeskLayout";
+import NotesLibrary from "@/components/journal/NotesLibrary";
+import { useJournalVaultStore } from "@/stores/journalVaultStore";
 import EntryListPane from "@/components/journal/EntryListPane";
 import EntryEditorPane from "@/components/journal/EntryEditorPane";
 import { useIsDesktop } from "@/hooks/use-desktop";
@@ -20,6 +22,7 @@ export default function JournalNotesPage() {
   const params = useParams<{ entryId?: string }>();
   const entryId = params.entryId ?? null;
   const isDesktop = useIsDesktop();
+  const e2eEnabled = useJournalVaultStore(s => s.e2eEnabled);
 
   const [journals, setJournals] = useState<Journal[]>([]);
   const [notesJournalId, setNotesJournalId] = useState<string | null>(null);
@@ -34,10 +37,8 @@ export default function JournalNotesPage() {
     setBooting(true);
     setBootError(null);
     try {
-      const [list, nid] = await Promise.all([
-        ensureDefaultJournal(user.id),
-        getNotesJournalId(user.id),
-      ]);
+      const list = await ensureDefaultJournal(user.id);
+      const nid = list.find(j => j.source_kind === "notes" || (j.name === "Notes" && j.icon === "sticky-note"))?.id ?? await getNotesJournalId(user.id);
       setJournals(list);
       setNotesJournalId(nid);
       if (!nid) {
@@ -149,6 +150,14 @@ export default function JournalNotesPage() {
         </Button>
       </div>
     );
+  }
+
+  if (!entryId && !e2eEnabled) {
+    return <div className="flex min-h-0 flex-1 overflow-hidden">
+      {isDesktop ? <div className="w-[248px] shrink-0 border-r bg-muted"><JournalsRail inDesk journals={journals} activeJournalId={null} onChange={()=>void refreshJournals()}/></div> : null}
+      <NotesLibrary key={user.id} userId={user.id} notesId={notesJournalId} journals={journals}
+        onNewTyped={()=>void createNew()} onOpenTyped={selectNote} creatingTyped={creating}/>
+    </div>;
   }
 
   if (!isDesktop) {

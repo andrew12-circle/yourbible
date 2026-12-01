@@ -34,7 +34,8 @@ export async function setEntryLinks(
   entryId: string,
   links: EntryLinkInput[],
 ) {
-  await supabase.from("journal_entry_links").delete().eq("entry_id", entryId);
+  await supabase.from("journal_entry_links").delete().eq("entry_id", entryId)
+    .not("target_ref","cs",JSON.stringify({link_type:"notepad"}));
   if (!links.length) return;
   await supabase.from("journal_entry_links").insert(
     links.map((l) => ({
@@ -159,7 +160,8 @@ export async function syncEntryWikilinks(
       .from("journal_entry_links")
       .delete()
       .eq("entry_id", entryId)
-      .eq("target_kind", kind);
+      .eq("target_kind", kind)
+      .not("target_ref","cs",JSON.stringify({link_type:"notepad"}));
     if (delErr) return { linked: 0, error: delErr.message };
   }
 

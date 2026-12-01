@@ -178,3 +178,25 @@ export async function clearPendingJournalSketch(key: string): Promise<void> {
   await deleteIndexedDb(key);
   clearFallback(key);
 }
+
+/** List only this account's recovery keys, including IndexedDB-only PNGs. */
+export async function listPendingJournalSketchKeys(userId: string): Promise<string[]> {
+  const keys = new Set<string>();
+  const prefix = userId + ":";
+  try {
+    const db = await openDb();
+    const rows = await new Promise<IDBValidKey[]>((resolve, reject) => {
+      const req = db.transaction(STORE, "readonly").objectStore(STORE).getAllKeys();
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    for (const key of rows) if (typeof key === "string" && key.startsWith(prefix)) keys.add(key);
+  } catch { /* fallback may still be available */ }
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key?.startsWith(FALLBACK_PREFIX + prefix)) keys.add(key.slice(FALLBACK_PREFIX.length));
+    }
+  } catch { /* storage unavailable */ }
+  return [...keys];
+}

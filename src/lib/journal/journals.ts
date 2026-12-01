@@ -1,5 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
-import { ensureNotesJournal } from "@/lib/journal/notesJournal";
+import { ensureNotesJournal, filterPersonalJournals } from "@/lib/journal/notesJournal";
 import { ensurePrivateJournal } from "@/lib/journal/privateJournal";
 
 export interface Journal {
@@ -50,7 +50,7 @@ export async function ensureDefaultJournal(userId: string): Promise<Journal[]> {
     .order("sort_order")
     .order("created_at");
 
-  if (existing && existing.length > 0) return existing as Journal[];
+  if (existing && filterPersonalJournals(existing as Journal[]).length > 0) return existing as Journal[];
 
   const { data: created } = await supabase
     .from("journals")
@@ -67,7 +67,7 @@ export async function ensureDefaultJournal(userId: string): Promise<Journal[]> {
     .select("*")
     .maybeSingle();
 
-  const list = created ? [created as Journal] : [];
+  const list = created ? [...((existing ?? []) as Journal[]), created as Journal] : [];
   if (list.length) return list;
   const { data: retry } = await supabase
     .from("journals")
@@ -90,7 +90,8 @@ export async function listJournals(): Promise<Journal[]> {
 
 /** Sync pick from an already-loaded journal list (avoids extra DB round trips). */
 export function pickDefaultJournalId(journals: Journal[]): string | null {
-  return journals.find((j) => j.is_default)?.id ?? journals[0]?.id ?? null;
+  const personal = filterPersonalJournals(journals);
+  return personal.find(j => j.is_default)?.id ?? personal[0]?.id ?? null;
 }
 
 export async function getDefaultJournalId(userId: string): Promise<string | null> {

@@ -12,12 +12,10 @@ import { deleteJournalEntry } from "@/lib/journal/entryActions";
 import { moodMeta } from "@/components/journal/MoodPicker";
 import { getSignedPhotoUrls } from "@/lib/journal/photos";
 import { JournalSketchInline, partitionJournalPhotos } from "@/components/journal/JournalSketchInline";
-import { shouldSuggestJournalTitle } from "@/lib/journal/entryDisplay";
+import { isFailedHandwritingTitle, shouldSuggestJournalTitle } from "@/lib/journal/entryDisplay";
 import { suggestJournalEntryTitle } from "@/lib/journal/suggestTitle";
-import {
-  entryBodyHasSketchTranscription,
-  transcribeEntrySketchPaths,
-} from "@/lib/journal/sketchTranscription";
+import { journalCloudAiAllowed } from "@/lib/journal/journalAiPolicy";
+import NotepadRecognitionAction from "@/components/journal/NotepadRecognitionAction";
 import EntryMiniMap from "@/components/journal/EntryMiniMap";
 import { syncEntryWikilinks } from "@/lib/journal/links";
 import { useMiniPhoneEmbed } from "@/contexts/MiniPhoneEmbedContext";
@@ -57,6 +55,7 @@ interface Entry {
   analyze_for_mirror: boolean;
   lat: number | null;
   lng: number | null;
+  journal_id?: string | null;
   entry_kind?: string | null;
   e2e_encrypted?: boolean;
   contentLocked?: boolean;
@@ -79,10 +78,8 @@ export default function JournalEntryPage() {
   const [scoring, setScoring] = useState(false);
   const [linksReloadKey, setLinksReloadKey] = useState(0);
   const [morningSourceLinks, setMorningSourceLinks] = useState<MorningEntrySourceLink[]>([]);
-  const [transcribingSketch, setTranscribingSketch] = useState(false);
   const [entryLoading, setEntryLoading] = useState(true);
   const [entryNotFound, setEntryNotFound] = useState(false);
-  const autoTranscribeAttempted = useRef(false);
   const titleSuggestAttempted = useRef(false);
   const inMiniPhone = useMiniPhoneEmbed();
 
@@ -168,7 +165,6 @@ export default function JournalEntryPage() {
 
   useEffect(() => {
     if (!user) return;
-    autoTranscribeAttempted.current = false;
     titleSuggestAttempted.current = false;
     void load();
   }, [user, load]);
@@ -178,39 +174,7 @@ export default function JournalEntryPage() {
     return sketches.map((s) => s.storage_path);
   }, [photos]);
 
-  const needsSketchTranscription =
-    !!entry && !entry.e2e_encrypted && !entry.contentLocked &&
-    sketchStoragePaths.length > 0 &&
-    !entryBodyHasSketchTranscription(entry.body);
-
-  useEffect(() => {
-    if (!entry || !needsSketchTranscription || autoTranscribeAttempted.current || transcribingSketch) {
-      return;
-    }
-    autoTranscribeAttempted.current = true;
-    setTranscribingSketch(true);
-    (async () => {
-      const tx = await transcribeEntrySketchPaths(entry.id, sketchStoragePaths);
-      setTranscribingSketch(false);
-      if (!tx.ok) {
-        toast({
-          title: "Couldn't read handwriting",
-          description: tx.error,
-          variant: "destructive",
-        });
-        return;
-      }
-      if (tx.transcribed > 0 || tx.title) {
-        await load();
-        toast({
-          title: tx.title ? "Entry named and transcribed" : "Handwritten note transcribed",
-          description: tx.title
-            ? `“${tx.title}” — your handwriting is below the sketch.`
-            : "Your handwriting was typed out below the sketch.",
-        });
-      }
-    })();
-  }, [entry, needsSketchTranscription, sketchStoragePaths, transcribingSketch, load]);
+  const cloudAiAllowed = journalCloudAiAllowed(entry);
 
   useEffect(() => {
     if (!entry || entry.e2e_encrypted || entry.contentLocked || titleSuggestAttempted.current) return;
@@ -222,28 +186,6 @@ export default function JournalEntryPage() {
       }
     });
   }, [entry]);
-
-  const transcribeSketchNow = async () => {
-    if (!entry || sketchStoragePaths.length === 0 || transcribingSketch) return;
-    autoTranscribeAttempted.current = true;
-    setTranscribingSketch(true);
-    const tx = await transcribeEntrySketchPaths(entry.id, sketchStoragePaths);
-    setTranscribingSketch(false);
-    if (!tx.ok) {
-      toast({ title: "Couldn't read handwriting", description: tx.error, variant: "destructive" });
-      autoTranscribeAttempted.current = false;
-      return;
-    }
-    if (tx.transcribed > 0 || tx.title) {
-      await load();
-      toast({
-        title: tx.title ? "Entry named and transcribed" : "Handwritten note transcribed",
-        description: tx.title ? `“${tx.title}”` : undefined,
-      });
-    } else {
-      toast({ title: "Already transcribed" });
-    }
-  };
 
   if (loading) return null;
   if (!user) return <Navigate to="/auth" replace />;
@@ -301,11 +243,11 @@ export default function JournalEntryPage() {
     entry.entry_kind === "listening" || isListeningBody(entry.body);
   const isChatEntry = entry.entry_kind === "chat";
   const showChatJournalView = isChatJournalExport(entry.body, entry.summary);
-  const entryHeading = entry.title?.trim() || null;
+  const entryHeading = isFailedHandwritingTitle(entry.title) ? "Notepad" : entry.title?.trim() || (sketchStoragePaths.length ? "Notepad" : null);
   const mapHeight = inMiniPhone ? 160 : 200;
   const openEdit = () => navigate(`/journal/${entry.id}/edit`);
   const openContinueChat = () => navigate(`/journal/${entry.id}/edit?chat=1`);
-  const bodyEmpty = !entry.body?.trim() && !transcribingSketch && videos.length === 0;
+  const bodyEmpty = !entry.body?.trim() && videos.length === 0;
   const canWrite = entry.entry_kind !== "vent";
 
   return (
@@ -367,34 +309,9 @@ export default function JournalEntryPage() {
                 <JournalSketchInline
                   sketches={sketches}
                   className="mb-3"
-                  onOpenSketch={() => navigate(`/journal/${entry.id}/edit`)}
+                  onOpenSketch={note => navigate(cloudAiAllowed ? "/journal/notes?notepad="+encodeURIComponent(note.id) : `/journal/${entry.id}/edit`)}
                 />
-                {needsSketchTranscription ? (
-                  <div className="mb-5 flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-primary/30 bg-primary/5 px-3 py-2.5 text-sm">
-                    <PenLine className="h-4 w-4 shrink-0 text-primary" aria-hidden />
-                    <span className="flex-1 text-muted-foreground">
-                      {transcribingSketch
-                        ? "AI is reading your handwriting…"
-                        : "Handwriting saved — tap to type it out below."}
-                    </span>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={transcribingSketch}
-                      onClick={() => void transcribeSketchNow()}
-                    >
-                      {transcribingSketch ? (
-                        <>
-                          <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden />
-                          Reading…
-                        </>
-                      ) : (
-                        "Transcribe handwriting"
-                      )}
-                    </Button>
-                  </div>
-                ) : null}
+                {cloudAiAllowed && <NotepadRecognitionAction key={entry.id} userId={user.id} entryId={entry.id} storagePaths={sketchStoragePaths} onInserted={load} />}
               </>
             ) : null}
             {attachments.length > 0 ? (
@@ -468,12 +385,7 @@ export default function JournalEntryPage() {
               </p>
             ) : null}
             <div className="font-sans text-[16px] leading-relaxed whitespace-pre-wrap">
-              {transcribingSketch && !entry.body?.trim() ? (
-                <span className="inline-flex items-center gap-2 text-muted-foreground">
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                  Reading your handwriting…
-                </span>
-              ) : videos.length > 0 ? (
+              {videos.length > 0 ? (
                 <JournalBodyReadWithVideos
                   body={entry.body}
                   videos={videos}
