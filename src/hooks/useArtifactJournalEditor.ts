@@ -108,7 +108,7 @@ export function useArtifactJournalEditor({
   );
 
   const draftKey = floatingJournalDraftStorageKey(userId, artifactId);
-  const sketchDraftKey = `artifact:${artifactId}`;
+  const sketchDraftKey = `${userId ?? "anonymous"}:artifact:${artifactId}`;
 
   const defaultEntryTitle = artifactTitle?.trim() ?? "";
 

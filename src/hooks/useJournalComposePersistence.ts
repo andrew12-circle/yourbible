@@ -24,7 +24,7 @@ type Options = {
   getSnapshot: () => ComposePersistenceSnapshot;
   enabled?: boolean;
   onDocumentChange?: (patch: JournalValues) => void;
-  /** Kept for API compatibility. Existing-entry recovery is now revision-aware. */
+  /** Fresh compose must not reopen an unrelated previous document. */
   skipLocalRestore?: boolean;
 };
 function payloadFor(snap: ComposePersistenceSnapshot): JournalValues {
@@ -152,7 +152,7 @@ export function useJournalComposePersistence(options: Options) {
 
   const restoreLocalDraft = useCallback(async () => {
     const current = optionsRef.current;
-    if (current.editId || !current.userId || restoredRef.current) return null;
+    if (current.editId || !current.userId || current.skipLocalRestore || restoredRef.current) return null;
     restoredRef.current = true;
     // A verse/prompt explicitly supplied by the caller is a new document, not an
     // instruction to overwrite the last unfinished entry.

@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { insertJournalEntry } from "@/lib/journal/journalEntryDb";
 import type { Journal } from "@/lib/journal/journals";
 import { isJournalE2eSchemaError } from "@/lib/journal/journalE2eSchema";
 
@@ -130,10 +131,7 @@ export function filterPersonalJournals(journals: Journal[]): Journal[] {
 
 export async function createNoteEntry(userId: string, notesJournalId: string): Promise<string | null> {
   const now = new Date();
-  const { data, error } = await supabase
-    .from("journal_entries")
-    .insert({
-      user_id: userId,
+  const { data, error } = await insertJournalEntry(userId, {
       journal_id: notesJournalId,
       title: null,
       body: "",
@@ -141,9 +139,7 @@ export async function createNoteEntry(userId: string, notesJournalId: string): P
       entry_at_ts: now.toISOString(),
       entry_at: now.toISOString().slice(0, 10),
       analyze_for_mirror: false,
-    })
-    .select("id")
-    .maybeSingle();
+    });
 
   if (error) throw error;
   return data?.id ?? null;

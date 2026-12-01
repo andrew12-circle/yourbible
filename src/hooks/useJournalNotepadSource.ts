@@ -43,5 +43,14 @@ export function useJournalNotepadSource(sketches: JournalSketchPhoto[], pendingF
     }
   }, [pendingFile, sketches]);
 
-  return { notepadSource, chooseNotepadSource };
+  /** A deliberate new capture must never reuse the first saved document. */
+  const chooseNewNotepad = useCallback((userId?: string, entryId?: string) => {
+    selection.current += 1;
+    if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
+    objectUrl.current = null;
+    const id = crypto.randomUUID();
+    setNotepadSource({ id, storage_path: userId && entryId ? `${userId}/${entryId}/sketch-${id}.png` : "" });
+  }, []);
+
+  return { notepadSource, chooseNotepadSource, chooseNewNotepad };
 }

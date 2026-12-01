@@ -1,4 +1,4 @@
-import { forwardRef, memo } from "react";
+import { forwardRef, memo, useState } from "react";
 import { MapPin } from "lucide-react";
 import EntryMiniMap from "./EntryMiniMap";
 import { formatTemp } from "@/lib/journal/context";
@@ -14,10 +14,11 @@ type Props = {
 const JournalEntryMapDock = memo(forwardRef<HTMLDivElement, Props>(function JournalEntryMapDock({
   lat, lng, journalName, journalColor, temperature, weatherIcon, weather, location,
 }, ref) {
+  const [mapOpen, setMapOpen] = useState(false);
   return (
     <div ref={ref} data-journal-map-dock className="shrink-0 border-t border-border/40 bg-background px-8 py-3">
       <div className="mx-auto w-full max-w-2xl">
-        {lat != null && lng != null ? <EntryMiniMap lat={lat} lng={lng} height={200} /> : null}
+        {lat != null && lng != null && mapOpen ? <EntryMiniMap lat={lat} lng={lng} height={200} /> : null}
         <footer className="mt-3 flex flex-wrap items-center gap-3 text-[12px] text-muted-foreground">
           {journalName && <span className="inline-flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-sm" style={{ background: `hsl(${journalColor})` }} />
@@ -26,7 +27,11 @@ const JournalEntryMapDock = memo(forwardRef<HTMLDivElement, Props>(function Jour
           {temperature != null && <span className="inline-flex items-center gap-1">
             {weatherIcon} {formatTemp(temperature)} {weather}
           </span>}
-          {location && <span className="inline-flex items-center gap-1"><MapPin className="w-3 h-3" /> {location}</span>}
+          {lat != null && lng != null ? (
+            <button type="button" className="inline-flex items-center gap-1 hover:underline" aria-expanded={mapOpen} onClick={() => setMapOpen(v => !v)}>
+              <MapPin className="w-3 h-3" /> {location || "Location"} · {mapOpen ? "Hide map" : "Show map"}
+            </button>
+          ) : location ? <span className="inline-flex items-center gap-1"><MapPin className="w-3 h-3" /> {location}</span> : null}
         </footer>
       </div>
     </div>
