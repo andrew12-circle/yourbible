@@ -623,7 +623,6 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
               className="flex-1 flex flex-col"
             >
               {step.kind === "prayer" && <MorningDailyBread userId={user.id} bread={bread} />}
-              {step.kind === "assignment" && <DailyBreadToday userId={user.id} bread={bread} />}
               {step.kind === "done" ? <MorningSessionComplete key={`${user.id}:${journalEntryId}`} userId={user.id} entryId={journalEntryId}
                 reference={scripture?.reference} reflection={scriptureReflection} assignment={dailyAssignment}>
                   <DailyBreadToday userId={user.id} bread={bread} />
@@ -765,6 +764,7 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
                   }
                 />
               )}
+              {step.kind === "assignment" && <DailyBreadToday userId={user.id} bread={bread} />}
             </motion.div>
           </AnimatePresence>
 
