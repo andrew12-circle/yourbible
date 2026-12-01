@@ -1,4 +1,5 @@
 import { DailyBreadToday, MorningDailyBread } from "@/components/living-hope/MorningDailyBread";
+import { pauseWorshipPrayer, startWorshipPrayer } from "@/lib/livingHope/morningWorshipPrayer";
 import { useDailyBread } from "@/hooks/useDailyBread";
 import { MorningFoundationContext } from "@/components/living-hope/foundation/MorningFoundationContext";
 import { carryMorningAction, emptyMorningFoundationSession, initializeMorningFoundationSession, parseMorningFoundation, parseMorningFoundationSession, type MorningFoundationSession } from "@/lib/livingHope/morningFoundation";
@@ -146,6 +147,8 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
   const formalName = formatFormalGreetingName(resolveProfileDisplayName(profile, user));
   const useGuidedUi = guidedMode && !expressMode;
   const formulaTimer = useMorningFormulaTimer(steps, stepIndex);
+  const resumeWorshipInterval = useRef(false);
+  useEffect(() => { resumeWorshipInterval.current = false; }, [stepIndex]);
   const bread = useDailyBread(user?.id, !loading);
   const { draft: dailyBread, selection: dailyBreadSelection, setDraft: setDailyBreadDraft } = bread;
 
@@ -571,7 +574,7 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
   return (
     <MorningFoundationContext.Provider value={workbook ? {
       workbook, day: foundation, onEditingChange: setFoundationEditing,
-      worshipRemainingMs: formulaTimer.stepRemainingMs, soundCuesEnabled: formulaTimer.soundCuesEnabled, onAddWorshipTime: formulaTimer.addFiveMinutes,
+      worshipRemainingMs: formulaTimer.stepRemainingMs, sessionPaused: formulaTimer.paused, soundCuesEnabled: formulaTimer.soundCuesEnabled, onAddWorshipTime: formulaTimer.addFiveMinutes,
       selectedSceneId: selectedFoundationScene?.id ?? "",
       onDayChange: (patch: Partial<MorningFoundationSession>) => setFoundation((previous) => ({ ...previous, ...patch })),
       onSaveSettings: async (settings) => {
@@ -607,6 +610,19 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
           sessionRemainingMs={formulaTimer.sessionRemainingMs}
           stepExpired={formulaTimer.stepExpired}
           visible={formulaTimer.showTimer}
+          paused={formulaTimer.paused}
+          onPause={() => {
+            formulaTimer.pause();
+            const timer = foundation.worshipPrayer;
+            resumeWorshipInterval.current = step.kind === "worship" && timer?.startedAt != null;
+            if (resumeWorshipInterval.current && timer) setFoundation(previous => ({ ...previous, worshipPrayer: pauseWorshipPrayer(timer) }));
+          }}
+          onResume={() => {
+            formulaTimer.resume();
+            if (step.kind === "worship" && resumeWorshipInterval.current) setFoundation(previous => previous.worshipPrayer ? ({ ...previous, worshipPrayer: startWorshipPrayer(previous.worshipPrayer, formulaTimer.stepRemainingMs) }) : previous);
+            resumeWorshipInterval.current = false;
+          }}
+          onAddTime={formulaTimer.addFiveMinutes}
           soundCuesEnabled={formulaTimer.soundCuesEnabled}
           onSoundCuesEnabledChange={formulaTimer.setSoundCuesEnabled}
         />
