@@ -292,6 +292,10 @@ If there is essentially no handwriting (only blank paper or pure drawings), retu
       });
     }
 
+    if (/^no readable handwriting(?: in this sketch)?[.!]?$/i.test(transcribed.trim())) {
+      return new Response(JSON.stringify({ ok: true, skipped: true, body: bodyStr }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+
     const updated = await appendJournalBlock({
       entryId: entry_id, userId: u.user.id, marker,
       block: `---\n**From your sketch** (AI transcription)\n\n${transcribed}\n`,

@@ -68,9 +68,7 @@ import { autosaveSketchPhoto } from "@/lib/journal/sketchPhotos";
 import { savePendingJournalSketch, clearPendingJournalSketch } from "@/lib/journal/pendingJournalSketch";
 import { suggestJournalEntryTitle } from "@/lib/journal/suggestTitle";
 import { entryFallbackTitle, isFailedHandwritingTitle, stripFailedSketchTranscription, shouldSuggestJournalTitle } from "@/lib/journal/entryDisplay";
-import {
-  transcribeEntrySketchPaths,
-} from "@/lib/journal/sketchTranscription";
+import NotepadRecognitionAction from "@/components/journal/NotepadRecognitionAction";
 import { useVideoJournalAutoTitle } from "@/hooks/useVideoJournalAutoTitle";
 import { JournalEntrySummaryBlock } from "@/components/journal/JournalEntrySummaryBlock";
 import {
@@ -195,7 +193,6 @@ export default function EntryEditorPane({
   const [videoRetranscribingId, setVideoRetranscribingId] = useState<string | null>(null);
   const paneScrollRef = useRef<HTMLElement | null>(null);
   const entryInitialFocusRef = useRef<string | null>(null);
-  const [transcribingSketch, setTranscribingSketch] = useState(false);
   const togglePrivacyBlur = useJournalPrivacyBlurStore((s) => s.toggleJournalPrivacyBlur);
 
   useEffect(() => {
@@ -477,22 +474,6 @@ export default function EntryEditorPane({
     const { sketches } = partitionJournalPhotos(photos);
     return sketches.map((s) => s.storage_path);
   }, [photos]);
-
-  const transcribeNotepad = async () => {
-    if (!entry || !journalCloudAiAllowed(entry) || transcribingSketch || !sketchStoragePaths.length) return;
-    setTranscribingSketch(true);
-    try {
-      const tx = await transcribeEntrySketchPaths(entry.id, sketchStoragePaths);
-      if (!tx.ok) {
-        toast({ title: "Notepad saved", description: tx.error ?? "No readable text was found. Your handwriting is intact." });
-        return;
-      }
-      await reloadEntryFromServer(entry.id);
-      onChanged();
-    } catch (error) {
-      toast({ title: "Couldn't transcribe", description: String(error), variant: "destructive" });
-    } finally { setTranscribingSketch(false); }
-  };
 
   const cloudAiAllowed = journalCloudAiAllowed(entry);
   const canReplyWithAi = cloudAiAllowed && entry.entry_kind !== "vent" && entry.entry_kind !== "listening";
@@ -1280,11 +1261,11 @@ export default function EntryEditorPane({
             )
           ) : (
             <>
-              {!inlineChatMode && (entry.summary?.trim() || videoSummarizing || videos.length > 0 || transcribingSketch) ? (
+              {!inlineChatMode && (entry.summary?.trim() || videoSummarizing || videos.length > 0) ? (
                 <JournalEntrySummaryBlock
                   summary={entry.summary ?? ""}
                   onSummaryChange={(next) => queueSaveRef.current({ summary: next || null })}
-                  summarizing={videoSummarizing || transcribingSketch}
+                  summarizing={videoSummarizing}
                   alwaysShow={videos.length > 0}
                   showFullTextLabel={Boolean(entry.summary?.trim())}
                   className="mb-4"
@@ -1344,11 +1325,7 @@ export default function EntryEditorPane({
                         bodyMarkers.dismissMarkerMenu();
                         setBodyFocused(false);
                       }}
-                      placeholder={
-                        transcribingSketch
-                          ? "Reading your handwritten note…"
-                          : "What happened today? Type #tag or @journal name to organize."
-                      }
+                      placeholder="What happened today? Type #tag or @journal name to organize."
                       wrapperClassName="shrink-0"
                       className={cn(journalPlainWriteFieldClass, "max-h-none")}
                     />
@@ -1371,12 +1348,7 @@ export default function EntryEditorPane({
                       Formatting dictation…
                     </p>
                   ) : null}
-                  {transcribingSketch ? (
-                    <p className="mt-1 flex items-center gap-2 text-sm text-muted-foreground">
-                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                      Reading your handwritten note…
-                    </p>
-                  ) : null}
+
                 </>
               )}
               {!inlineChatMode && sketchPhotos.length > 0 ? (
@@ -1392,12 +1364,9 @@ export default function EntryEditorPane({
                   queueSave({body:stripFailedSketchTranscription(entry.body),...(isFailedHandwritingTitle(entry.title)?{title:null}:{})});
                 }}>Remove failed AI transcription (keep handwriting)</button>
               ) : null}
-              {!inlineChatMode && sketchPhotos.length > 0 && cloudAiAllowed ? (
-                <button type="button" className="mb-4 text-xs font-medium text-primary hover:underline disabled:opacity-50"
-                  disabled={transcribingSketch} onClick={() => void transcribeNotepad()}>
-                  {transcribingSketch ? "Reading handwriting…" : "Transcribe handwriting"}
-                </button>
-              ) : null}
+              {!inlineChatMode && sketchPhotos.length > 0 && cloudAiAllowed && user && (
+                <NotepadRecognitionAction key={entry.id} userId={user.id} entryId={entry.id} storagePaths={sketchStoragePaths} onInserted={async () => { await reloadEntryFromServer(entry.id); onChanged(); }} />
+              )}
               {chatTurns.length > 0 ? (
                 <JournalLiveChatCollapsible
                   turns={chatTurns}
