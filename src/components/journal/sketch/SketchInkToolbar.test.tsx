@@ -96,6 +96,26 @@ describe("notepad quick tools", () => {
     }
   });
 
+  it("renders raised, clipped dock tools and a working top minimize handle", () => {
+    const props = toolbarProps();
+    const { rerender } = render(<SketchInkToolbar {...props} collapsed={false} />);
+    const dock = screen.getByRole("toolbar", { name: "Handwritten markup tools" });
+    expect(dock).toHaveAttribute("data-notepad-ink-dock");
+    const fine = within(dock).getByRole("button", { name: "Fine tip" });
+    const pen = within(dock).getByRole("button", { name: "Pen" });
+    expect(fine).toHaveClass("overflow-hidden");
+    expect(fine).toHaveAttribute("aria-pressed", "true");
+    expect(fine.firstElementChild).toHaveClass("translate-y-0");
+    expect(pen.firstElementChild).toHaveClass("translate-y-[13px]");
+    fireEvent.click(pen);
+    expect(props.onToolChange).toHaveBeenCalledWith("fountain");
+    rerender(<SketchInkToolbar {...props} collapsed={false} tool="fountain" />);
+    expect(fine.firstElementChild).toHaveClass("translate-y-[13px]");
+    expect(pen.firstElementChild).toHaveClass("translate-y-0");
+    fireEvent.click(within(dock).getByRole("button", { name: "Minimize tools" }));
+    expect(props.onCollapsedChange).toHaveBeenCalledWith(true);
+  });
+
   it("keeps the reader's single collapsed button and existing preset selection", () => {
     const props = toolbarProps();
     const { rerender } = render(<SketchInkToolbar {...props} variant="reader" />);
