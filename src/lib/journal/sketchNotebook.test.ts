@@ -64,6 +64,17 @@ describe("editable notepad PNG", () => {
     expect(await sharp(bytes).raw().toBuffer()).toEqual(Buffer.from([255, 255, 0, 255]));
   });
 
+  it("round-trips reversible alignment without altering raw handwriting", async () => {
+    const document = fixture();
+    const stroke = document.pages[0].strokes[0];
+    stroke.refinement = "natural";
+    stroke.handwritingAlignment = { anchorY: 101, scaleY: 0.96, offsetY: -1 };
+    const saved = await encodeNotebookPng(new Blob([PNG]), document);
+    expect(await readNotebookPng(saved)).toEqual(document);
+    stroke.handwritingAlignment.offsetY = 500;
+    expect(validateSketchNotebook(document)).toBeNull();
+  });
+
   it("replaces a prior notebook payload, including adding a page, without duplicating metadata", async () => {
     const initial = await encodeNotebookPng(new Blob([PNG]), fixture());
     const edited = fixture();

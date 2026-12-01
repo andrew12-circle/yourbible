@@ -1,4 +1,5 @@
 import { isHandwritingCorner } from "./handwritingSmoothing";
+import { applyHandwritingAlignment } from "./handwritingAlignment";
 import type { HandwritingRefinement, InkPoint, InkStroke } from "./types";
 
 export const HANDWRITING_LEVELS = ["off", "subtle", "natural", "enhanced"] as const;
@@ -97,7 +98,7 @@ export function drawRefinedInk(
   widthAt: (point: InkPoint, index: number, points: readonly InkPoint[]) => number,
   color: string,
 ) {
-  const points = sampleInkCurve(refineInkPoints(stroke.points, mode), mode);
+  const points = sampleInkCurve(refineInkPoints(applyHandwritingAlignment(stroke), mode), mode);
   if (!points.length) return;
   const widths = points.map((p, i) => Math.max(0.05, widthAt(p, i, points)));
   ctx.save();
