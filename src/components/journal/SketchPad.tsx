@@ -1100,7 +1100,7 @@ export default function SketchPad({
 
   const lastStroke = strokesRef.current.at(-1);
   const canRestoreLast = Boolean(lastStroke && isRefinableTool(lastStroke.tool) && lastStroke.refinement !== undefined && lastStroke.refinement !== "off");
-  const canSave = !loadingNotebook && !notebookError && (hasChanges || hasStrokes || notebookHasContent(notebookRef.current));
+  const canSave = !loadingNotebook && !notebookError && (hasChanges || hasStrokes || Boolean(activeStrokeRef.current?.points.length) || notebookHasContent(notebookRef.current));
   const inkToolsAvailable = !loadingNotebook && !notebookError;
   const pageActionsDisabled = saving || !inkToolsAvailable;
   const actionClass = "flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-35";
