@@ -100,6 +100,7 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
     return true;
   });
   const [stepIndex, setStepIndex] = useState(0);
+  const [completedStepKeys, setCompletedStepKeys] = useState<string[]>([]);
   const [touches, setTouches] = useState<Record<string, GoalTouch>>({});
   const [foundation, setFoundation] = useState(emptyMorningFoundationSession);
   const [foundationEditing, setFoundationEditing] = useState(false);
@@ -172,6 +173,7 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
       expressMode,
       guidedMode,
       stepIndex,
+      completedStepKeys,
       steps,
       goalIndex,
       goalTotal: activeGoals.length,
@@ -193,6 +195,7 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
       expressMode,
       guidedMode,
       stepIndex,
+      completedStepKeys,
       steps,
       goalIndex,
       activeGoals.length,
@@ -225,6 +228,7 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
       return;
     }
     const idx = resolveDraftStepIndex(pendingDraftRestore.current, steps);
+    setCompletedStepKeys(pendingDraftRestore.current.completedStepKeys ?? steps.slice(0, idx).map(ritualStepKey));
     setStepIndex(idx);
     pendingDraftRestore.current = null;
     draftRestored.current = true;
@@ -257,6 +261,7 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
   const handleExpressModeChange = useCallback((next: boolean) => {
     setExpressMode(next);
     if (next) setGuidedMode(false);
+    setCompletedStepKeys([]);
     setStepIndex(0);
   }, []);
 
@@ -550,6 +555,7 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
         if (step.kind === "scripture" && scripture?.source === "reading-plan") {
           await completeCurrentPlanDay();
         }
+        setCompletedStepKeys((previous) => [...new Set([...previous, ritualStepKey(step)])]);
         setStepIndex((i) => Math.min(i + 1, steps.length - 1));
       }
     } catch (cause) { toast({ title: "Your morning is still here", description: formatSupabaseError(cause), variant: "destructive" }); }
@@ -586,7 +592,7 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
       stepKey={`${ritualStepKey(step)}:${busy || wbBusy}`}
       title="Morning formula"
       hero={!loadingAll && step.kind !== "done" ? <MorningSessionHero
-        steps={steps} stepIndex={stepIndex} goalTotal={activeGoals.length}
+        steps={steps} stepIndex={stepIndex} completedStepKeys={completedStepKeys} goalTotal={activeGoals.length}
         onStepIndexChange={setStepIndex} disabled={saving || advancing || foundationEditing}
         title={step.kind === "intro" ? "Make room for your morning." : ritualStepSubtitle(step, goalIndex, activeGoals.length)}
         subtitle={step.kind === "worship" ? "Put on your worship music. Take a breath and turn your attention to God." : undefined}
