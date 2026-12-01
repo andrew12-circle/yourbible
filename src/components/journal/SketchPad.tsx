@@ -510,9 +510,9 @@ export default function SketchPad({
   useEffect(() => {
     if (!open) return;
     const root = rootRef.current;
-    const wrap = wrapperRef.current;
-    const canvas = canvasRef.current;
-    const drawingSurfaces = [wrap, canvas].filter(Boolean) as HTMLElement[];
+    // Only suppress native gestures on the paper, never on sibling controls.
+    // Cancelling touchstart on the wrapper suppresses iPad Safari button clicks.
+    const drawingSurfaces = [transformRef.current].filter(Boolean) as HTMLElement[];
     const preventDefault = (event: Event) => event.preventDefault();
     const nonPassive = { passive: false } as AddEventListenerOptions;
 
@@ -1054,7 +1054,7 @@ export default function SketchPad({
         background: canvasBackground(paper, false),
         WebkitUserSelect: "none",
         WebkitTouchCallout: "none",
-        touchAction: "none",
+        touchAction: "manipulation",
         overscrollBehavior: "none",
       }}
       onContextMenu={(event) => event.preventDefault()}
@@ -1088,13 +1088,17 @@ export default function SketchPad({
       <div
         ref={wrapperRef}
         className="relative min-h-0 w-full flex-1 overflow-hidden"
-        style={{ touchAction: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}
-        onTouchStart={handleWrapTouchStart}
-        onTouchMove={handleWrapTouchMove}
-        onTouchEnd={handleWrapTouchEnd}
-        onTouchCancel={handleWrapTouchEnd}
+        style={{ WebkitUserSelect: "none", WebkitTouchCallout: "none" }}
       >
-        <div ref={transformRef} className="relative h-full w-full" style={{ transform: `translate(${viewPan.x}px, ${viewPan.y}px) scale(${viewScale})`, transformOrigin: "0 0" }}>
+        <div
+          ref={transformRef}
+          className="relative h-full w-full"
+          style={{ transform: `translate(${viewPan.x}px, ${viewPan.y}px) scale(${viewScale})`, transformOrigin: "0 0", touchAction: "none" }}
+          onTouchStart={handleWrapTouchStart}
+          onTouchMove={handleWrapTouchMove}
+          onTouchEnd={handleWrapTouchEnd}
+          onTouchCancel={handleWrapTouchEnd}
+        >
           <SketchRulerOverlay
             visible={rulerVisible}
             centerX={rulerCenter.x}

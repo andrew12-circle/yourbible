@@ -128,6 +128,44 @@ describe("SketchPad", () => {
     expect(gesture.defaultPrevented).toBe(true);
   });
 
+  it("does not cancel iPad touch events on compact or expanded toolbar controls", () => {
+    render(<SketchPad open onClose={vi.fn()} onSave={vi.fn()} />);
+
+    const touch = (target: Element, type: "touchstart" | "touchmove") => {
+      const event = new TouchEvent(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(event, "touches", {
+        value: [{ clientX: 12, clientY: 18 }],
+      });
+      fireEvent(target, event);
+      return event.defaultPrevented;
+    };
+
+    const pen = screen.getByRole("button", { name: "Show markup tools" });
+    const eraser = screen.getByRole("button", { name: "Eraser" });
+    for (const button of [pen, eraser]) {
+      expect(touch(button, "touchstart")).toBe(false);
+      expect(touch(button, "touchmove")).toBe(false);
+    }
+
+    fireEvent.click(eraser);
+    fireEvent.click(screen.getByRole("button", { name: "Use pen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show markup tools" }));
+    expect(screen.getByRole("toolbar", { name: "Handwritten markup tools" })).toBeInTheDocument();
+
+    for (const button of [
+      screen.getByRole("button", { name: "Color Black" }),
+      screen.getByRole("button", { name: "Stroke size 4" }),
+      screen.getByRole("button", { name: "Minimize tools" }),
+    ]) {
+      expect(touch(button, "touchstart")).toBe(false);
+      expect(touch(button, "touchmove")).toBe(false);
+    }
+
+    const canvas = screen.getByLabelText("Notepad writing surface");
+    expect(touch(canvas, "touchstart")).toBe(true);
+    expect(touch(canvas, "touchmove")).toBe(true);
+  });
+
   it("shows docked markup toolbar with pen variants", () => {
     render(<SketchPad open onClose={vi.fn()} onSave={vi.fn()} />);
 
