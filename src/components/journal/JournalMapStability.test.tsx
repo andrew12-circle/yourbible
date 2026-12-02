@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { readFileSync } from "node:fs";
@@ -30,6 +30,7 @@ const props = { lat: 10, lng: 20, temperature: 23, weatherIcon: "sun", weather: 
 describe("journal map isolation", () => {
   it("does not recreate or render the map through repeated unrelated editor renders", () => {
     const { rerender, container } = render(<JournalEntryMapDock {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: /Show map/ }));
     const map = screen.getByTestId("google-map");
     const footer = container.querySelector("footer");
     const renders = h.renders.mock.calls.length;
@@ -43,6 +44,7 @@ describe("journal map isolation", () => {
   });
   it("updates actual coordinates in place, without replacing the map or resetting its zoom/type", () => {
     const { rerender } = render(<JournalEntryMapDock {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: /Show map/ }));
     const map = screen.getByTestId("google-map");
     rerender(<JournalEntryMapDock {...props} lat={11} />);
     expect(screen.getByTestId("google-map")).toBe(map);
