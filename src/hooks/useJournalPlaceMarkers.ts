@@ -44,7 +44,7 @@ export function useJournalPlaceMarkers(journalId: string | null) {
   }, [userId, journalId, dek]);
 
   const markers = useMemo<JournalMapMarker[]>(() => rows.map((row) => ({
-    id: row.id, lat: row.lat, lng: row.lng, entry_kind: row.entry_kind,
+    id: row.id, lat: row.lat, lng: row.lng, entry_kind: row.entry_kind, location_name: row.location_name,
   })), [rows]);
   return { rows, markers, loading: Boolean(userId) && (loading || !current), error, placeCount: rows.length };
 }
