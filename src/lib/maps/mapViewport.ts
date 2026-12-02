@@ -77,7 +77,7 @@ export function buildOsmStaticMapUrl(points: LatLng[], options?: { worldView?: b
 }
 
 /** OSM embed iframe — reliable fallback when static image hosts are down. */
-export function buildOsmEmbedMapUrl(points: LatLng[], options?: { worldView?: boolean }): string | null {
+export function buildOsmEmbedMapUrl(points: LatLng[], options?: { worldView?: boolean; marker?: LatLng | null }): string | null {
   const viewport = computeMapViewport(points, options);
   if (!viewport) return null;
   const { west, south, east, north } = viewport.bounds;
@@ -85,9 +85,8 @@ export function buildOsmEmbedMapUrl(points: LatLng[], options?: { worldView?: bo
     bbox: `${west},${south},${east},${north}`,
     layer: "mapnik",
   });
-  if (points.length === 1) {
-    params.set("marker", `${points[0].lat},${points[0].lng}`);
-  }
+  const marker = options?.marker === undefined ? (points.length === 1 ? points[0] : null) : options.marker;
+  if (marker) params.set("marker", `${marker.lat},${marker.lng}`);
   return `https://www.openstreetmap.org/export/embed.html?${params.toString()}`;
 }
 
