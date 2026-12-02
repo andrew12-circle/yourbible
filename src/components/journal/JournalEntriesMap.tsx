@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 export interface JournalMapMarker extends LatLng {
   id: string;
   entry_kind: string | null;
+  location_name?: string | null;
 }
 
 interface Props {
@@ -131,6 +132,9 @@ const FallbackJournalEntriesMap = memo(function FallbackJournalEntriesMap({
 }: Props) {
   const apiKey = useJournalGoogleMapsKey();
   const [staticFailed, setStaticFailed] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const navigate = useNavigate();
+  const selected = markers.find(marker => marker.id === selectedId) ?? (markers.length === 1 ? markers[0] : null);
   const googleStaticUrl = useMemo(
     () =>
       apiKey && !staticFailed
@@ -138,7 +142,7 @@ const FallbackJournalEntriesMap = memo(function FallbackJournalEntriesMap({
         : null,
     [apiKey, markers, mapTypeId, staticFailed, worldView],
   );
-  const osmEmbedUrl = useMemo(() => buildOsmEmbedMapUrl(markers, { worldView }), [markers, worldView]);
+  const osmEmbedUrl = useMemo(() => buildOsmEmbedMapUrl(selected ? [selected] : markers, { worldView: selected ? false : worldView }), [markers, selected, worldView]);
 
   const shellClass = cn(
     "overflow-hidden rounded-2xl border border-border",
@@ -164,21 +168,27 @@ const FallbackJournalEntriesMap = memo(function FallbackJournalEntriesMap({
   if (!osmEmbedUrl) return null;
 
   return (
-    <div className={shellClass} style={shellStyle}>
+    <div className={cn(shellClass, "flex flex-col")} style={shellStyle}>
       <iframe
         title="Map of journal entry locations"
         src={osmEmbedUrl}
-        className="h-full w-full"
+        className="min-h-0 w-full flex-1"
         style={{ border: 0 }}
         loading="lazy"
       />
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-t bg-background p-2 text-xs">
+        {markers.length > 1 && <select aria-label="Journal map location" className="min-h-9 min-w-0 flex-1 rounded-md border bg-background px-2" value={selected?.id ?? ""} onChange={event => setSelectedId(event.target.value || null)}>
+          <option value="">All locations</option>
+          {markers.map((marker, index) => <option key={marker.id} value={marker.id}>{marker.location_name || `Entry ${index + 1}`}</option>)}
+        </select>}
+        {selected && <button type="button" className="min-h-9 rounded-md border px-3 font-medium" onClick={() => navigate(journalEntryHref(selected.id, selected.entry_kind))}>Open entry</button>}
+      </div>
     </div>
   );
 });
 
 /**
- * Journal map tab — interactive Google Maps when `VITE_GOOGLE_MAPS_API_KEY` is set;
- * otherwise Google Static Maps or an OpenStreetMap embed fallback.
+ * Journal map tab — OpenStreetMap by default; Google Maps only on explicit opt-in.
  */
 function JournalEntriesMap(props: Props) {
   const { maxMarkers, markers, worldView, ...rest } = props;

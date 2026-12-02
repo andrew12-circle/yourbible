@@ -31,6 +31,13 @@ describe("computeMapViewport", () => {
     expect(url).toContain("marker=40.7%2C-74");
   });
 
+  it("lets an OpenStreetMap overview highlight a selected reference point", () => {
+    const points = [{ lat: 40.7, lng: -74 }, { lat: 41, lng: -73 }];
+    const url = new URL(buildOsmEmbedMapUrl(points, { marker: points[1] })!);
+    expect(url.searchParams.get("marker")).toBe("41,-73");
+    expect(new URL(buildOsmEmbedMapUrl(points, { marker: null })!).searchParams.has("marker")).toBe(false);
+  });
+
   it("builds a Google static map URL", () => {
     const url = buildGoogleStaticMapUrl([{ lat: 40.7, lng: -74.0 }], "test-key", {
       mapType: "roadmap",

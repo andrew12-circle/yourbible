@@ -1,5 +1,6 @@
-/** Browser Google Maps key (Maps JavaScript API + Static Maps). */
+/** OpenStreetMap is the default; paid Google APIs require an explicit build-time opt-in. */
 export function getGoogleMapsApiKey(): string | null {
+  if (import.meta.env.VITE_MAP_PROVIDER !== "google") return null;
   const key = import.meta.env.VITE_GOOGLE_MAPS_API_KEY?.trim();
   return key || null;
 }

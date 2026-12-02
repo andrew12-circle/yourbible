@@ -104,8 +104,7 @@ const GoogleMiniMap = memo(function GoogleMiniMap({ lat, lng, zoom = 15, height 
 });
 
 /**
- * Journal entry map — Google Maps (satellite / roadmap / Street View) when
- * `VITE_GOOGLE_MAPS_API_KEY` is set; otherwise OpenStreetMap embed.
+ * Journal entry map — OpenStreetMap by default, with Google only on explicit opt-in.
  */
 function EntryMiniMap(props: Props) {
   if (useJournalGoogleMapsKey()) return <GoogleMiniMap {...props} />;
@@ -119,7 +118,7 @@ export function EntryMiniMapFallbackLabel() {
   return (
     <p className="mt-1 flex items-center gap-1 text-[11px] text-muted-foreground">
       <MapPin className="h-3 w-3" aria-hidden />
-      Add <code className="text-[10px]">VITE_GOOGLE_MAPS_API_KEY</code> for Google satellite &amp; Street View.
+      Map data © OpenStreetMap contributors.
     </p>
   );
 }

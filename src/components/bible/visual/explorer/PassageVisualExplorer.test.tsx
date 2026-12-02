@@ -52,7 +52,13 @@ describe("passage explorer", () => {
     const geography = await screen.findByTestId("passage-geography");
     expect(within(geography).getByText(/not a view of the first century/)).toBeVisible();
     expect(within(geography).getByRole("link", { name: /Open Google Earth/ })).toHaveAttribute("target", "_blank");
-    expect(within(geography).getByRole("status")).toHaveTextContent("not configured");
+    expect(within(geography).queryByTitle("Passage geography map")).not.toBeInTheDocument();
+    fireEvent.click(within(geography).getByRole("button", { name: "Load map" }));
+    const embed = within(geography).getByTitle("Passage geography map");
+    expect(embed).toHaveAttribute("src", expect.stringContaining("openstreetmap.org/export/embed.html"));
+    const before = embed.getAttribute("src");
+    fireEvent.change(within(geography).getByRole("combobox", { name: "Reference place" }), { target: { value: "jerusalem" } });
+    expect(embed.getAttribute("src")).not.toBe(before);
     expect(mocks.map).not.toHaveBeenCalled();
   });
   it("does not load Google until explicitly requested and disables it offline", async () => {
