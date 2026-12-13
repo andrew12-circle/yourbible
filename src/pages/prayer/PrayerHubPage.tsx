@@ -5,6 +5,7 @@ import PrayerShell from "@/components/prayer/PrayerShell";
 import PrayerStatsPanel from "@/components/prayer/PrayerStatsPanel";
 import PrayerRequestCard from "@/components/prayer/PrayerRequestCard";
 import PrayerRequestsListPage from "@/pages/prayer/PrayerRequestsListPage";
+import PrayerResourcesPage from "@/pages/prayer/PrayerResourcesPage";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { getPrayerSection } from "@/lib/prayer/navigation";
@@ -14,7 +15,9 @@ import { usePrayerStats } from "@/hooks/usePrayerStats";
 export default function PrayerHubPage() {
   const { pathname, search } = useLocation();
   // Render the ledger directly, in both app routers. Do not mount/fetch Overview first.
-  return getPrayerSection(pathname, search) === "overview" ? (
+  const section = getPrayerSection(pathname, search);
+  if (section === "warfare" || section === "provision") return <PrayerResourcesPage section={section} />;
+  return section === "overview" ? (
     <PrayerOverview />
   ) : (
     <PrayerRequestsListPage />
