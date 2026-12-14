@@ -1,4 +1,5 @@
 import { canvasBackground, drawPaper, drawStroke } from "@/lib/journal/sketchCanvasDraw";
+import { drawPetitionPaper } from "./petitionPaper";
 import { encodeNotebookPng, type SketchNotebookDocument, type SketchNotebookPage } from "@/lib/journal/sketchNotebook";
 
 export function createNotebookPage(width = 768, height = 1024): SketchNotebookPage {
@@ -12,7 +13,7 @@ export function createNotebookPage(width = 768, height = 1024): SketchNotebookPa
 }
 
 export function notebookHasContent(notebook: SketchNotebookDocument): boolean {
-  return notebook.pages.some((page) => page.strokes.length > 0 || Boolean(page.backgroundImageDataUrl));
+  return notebook.pages.some((page) => page.strokes.length > 0 || Boolean(page.backgroundImageDataUrl || page.templateId));
 }
 
 export function loadNotebookImage(src: string): Promise<HTMLImageElement> {
@@ -45,7 +46,8 @@ export async function exportNotebookFile(document: SketchNotebookDocument, filen
   context.setTransform(scale, 0, 0, scale, 0, 0);
   context.fillStyle = canvasBackground(page.paper, false);
   context.fillRect(0, 0, page.width, page.height);
-  drawPaper(context, page.paper, page.width, page.height, false);
+  if (page.templateId) drawPetitionPaper(context, page.templateId, page.width, page.height);
+  else drawPaper(context, page.paper, page.width, page.height, false);
 
   // Erasing affects the ink, including imported older handwritten pages, while
   // the notebook paper beneath it remains intact.

@@ -2,6 +2,7 @@ import type { InkDrawTool, InkPoint, InkStroke } from "@/lib/ink/types";
 import { isHandwritingRefinement } from "@/lib/ink/premiumHandwriting";
 import { isHandwritingAlignment } from "@/lib/ink/handwritingAlignment";
 import type { SketchDraftPaper } from "@/lib/journal/sketchDraft";
+import { isPetitionPaperId, type PetitionPaperId } from "./petitionPaper";
 
 /** A page keeps its original drawing dimensions so it can be fitted on another screen. */
 export type SketchNotebookPage = {
@@ -12,6 +13,8 @@ export type SketchNotebookPage = {
   height: number;
   /** A legacy flat drawing, copied into the document rather than a temporary signed URL. */
   backgroundImageDataUrl?: string;
+  /** Printed worksheet layer, separate from editable handwriting. */
+  templateId?: PetitionPaperId;
 };
 
 export type SketchNotebookDocument = {
@@ -55,7 +58,8 @@ export function validateSketchNotebook(value: unknown): SketchNotebookDocument |
 
   for (const candidate of value.pages) {
     if (!isRecord(candidate)) return null;
-    const { id, width, height, paper, strokes, backgroundImageDataUrl } = candidate;
+    const { id, width, height, paper, strokes, backgroundImageDataUrl, templateId } = candidate;
+    if (templateId !== undefined && !isPetitionPaperId(templateId)) return null;
     if (typeof id !== "string" || id.length === 0 || id.length > 128 || ids.has(id)) return null;
     if (!boundedNumber(width, 1, MAX_PAGE_DIMENSION) || !boundedNumber(height, 1, MAX_PAGE_DIMENSION)) return null;
     if (typeof paper !== "string" || !PAPERS.has(paper as SketchDraftPaper) || !Array.isArray(strokes)) return null;
@@ -102,6 +106,7 @@ export function validateSketchNotebook(value: unknown): SketchNotebookDocument |
       height,
       paper: paper as SketchDraftPaper,
       strokes: normalizedStrokes,
+      ...(isPetitionPaperId(templateId) ? { templateId } : {}),
       ...(typeof backgroundImageDataUrl === "string" ? { backgroundImageDataUrl } : {}),
     });
   }
