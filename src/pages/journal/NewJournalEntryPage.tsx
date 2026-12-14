@@ -40,6 +40,7 @@ import { PrivateJournalCryptoBanner } from "@/components/journal/PrivateJournalC
 import JournalPrivacyBlurToggle from "@/components/journal/JournalPrivacyBlurToggle";
 import { AiWritingAssistToolbarButton } from "@/components/writing/AiWritingAssistToggle";
 import { JOURNAL_COMPOSE_HINT } from "@/lib/journal/journalPurpose";
+import { appendKingdomFaithPetitionTemplate, hasKingdomFaithPetitionTemplate, KINGDOM_FAITH_PETITION_TITLE, KINGDOM_FAITH_PETITION_SOURCE } from "@/lib/journal/kingdomFaithPetition";
 import { useJournalPrivacyBlurStore } from "@/lib/journal/journalPrivacyBlurStore";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -314,6 +315,40 @@ export default function NewJournalEntryPage() {
 
         <PrivateJournalCryptoBanner journalId={p.journalId} />
         <JournalVideoTransferStatus userId={p.user.id} entryId={p.activeEntryId} />
+
+        {!p.entryKind && !p.inlineChatMode && !p.videoCaptionPreview && !p.videoOpen && !hasKingdomFaithPetitionTemplate(p.body) ? (
+          <details className="mb-3 rounded-xl border border-border/60 bg-card px-3 py-2">
+            <summary className="cursor-pointer text-sm font-medium text-foreground">Journal templates</summary>
+            <div className="mt-3 space-y-2">
+              <p className="text-sm font-semibold">{KINGDOM_FAITH_PETITION_TITLE}</p>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                A fill-in worksheet for a specific prayer, Scripture, agreement, discernment,
+                voluntary giving, thanksgiving, next steps and recording the outcome.
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-11"
+                onClick={() => {
+                  const next = appendKingdomFaithPetitionTemplate(p.body);
+                  if (next === p.body) return;
+                  if (!p.editId && !p.title.trim() && !p.body.trim()) {
+                    p.markTitleEdited();
+                    p.setTitle(KINGDOM_FAITH_PETITION_TITLE);
+                  }
+                  p.handleBodyChange(next);
+                }}
+              >
+                <BookOpen className="mr-2 h-4 w-4" aria-hidden />
+                Insert Kingdom Faith Petition
+              </Button>
+              <p className="text-xs text-muted-foreground">
+                Adds editable text to your entry without replacing your writing. Inspired by{" "}
+                <a className="text-primary underline" href={KINGDOM_FAITH_PETITION_SOURCE} target="_blank" rel="noopener noreferrer">Gary Keesee's five-step teaching</a>.
+              </p>
+            </div>
+          </details>
+        ) : null}
 
         <NewJournalEntryBodyEditor
           editId={p.editId}
