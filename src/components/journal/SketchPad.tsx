@@ -295,10 +295,13 @@ export default function SketchPad({
     // shrink the writing. Only actual ink beyond the old bounds can extend it.
     let width = current.width;
     let height = current.height;
-    for (const stroke of strokes) {
-      for (const point of stroke.points) {
-        width = Math.max(width, point.x + stroke.size);
-        height = Math.max(height, point.y + stroke.size);
+    // Worksheet dimensions stay fixed so the prompts never shift under existing ink.
+    if (!current.templateId) {
+      for (const stroke of strokes) {
+        for (const point of stroke.points) {
+          width = Math.max(width, point.x + stroke.size);
+          height = Math.max(height, point.y + stroke.size);
+        }
       }
     }
     const page: SketchNotebookPage = {
@@ -810,8 +813,9 @@ export default function SketchPad({
 
   const maybeSnapPoint = useCallback(
     (pt: Point): Point => {
-      if (!rulerVisible || !snapToRuler) return pt;
-      return { ...projectPointOntoRuler(pt.x, pt.y, rulerCenter.x / pageScaleRef.current, rulerCenter.y / pageScaleRef.current, rulerAngle), p: pt.p };
+      const next = !rulerVisible || !snapToRuler ? pt : { ...projectPointOntoRuler(pt.x, pt.y, rulerCenter.x / pageScaleRef.current, rulerCenter.y / pageScaleRef.current, rulerAngle), p: pt.p };
+      const page = notebookRef.current.pages[pageIndexRef.current];
+      return page.templateId ? { ...next, x: Math.min(page.width, Math.max(0, next.x)), y: Math.min(page.height, Math.max(0, next.y)) } : next;
     },
     [rulerVisible, snapToRuler, rulerCenter.x, rulerCenter.y, rulerAngle],
   );
@@ -857,7 +861,10 @@ export default function SketchPad({
       return;
     }
 
-    const pt = maybeSnapPoint(getPoint(canvas, e));
+    const rawPoint = getPoint(canvas, e);
+    const currentPage = notebookRef.current.pages[pageIndexRef.current];
+    if (currentPage.templateId && (rawPoint.x < 0 || rawPoint.y < 0 || rawPoint.x > currentPage.width || rawPoint.y > currentPage.height)) return;
+    const pt = maybeSnapPoint(rawPoint);
 
     if (tool === "ruler") {
       setRulerCenter({ x: pt.x, y: pt.y });
