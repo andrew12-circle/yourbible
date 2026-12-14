@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { ChevronLeft, ChevronRight, Clock, Keyboard, Loader2, Menu, Plus, Save, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Clock, FileText, Keyboard, Loader2, Menu, Plus, Save, X } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useHandwrittenPreferredJournal, useIsTabletPortrait } from "@/hooks/use-reader-layout";
 import { useLockPageZoom } from "@/hooks/useLockPageZoom";
@@ -25,6 +25,7 @@ import { cn } from "@/lib/utils";
 import { useSketchPadPersistence } from "@/hooks/useSketchPadCanvas";
 import { readNotebookPng, MAX_NOTEBOOK_PAGES, type SketchNotebookDocument, type SketchNotebookPage } from "@/lib/journal/sketchNotebook";
 import { SketchInkCache } from "@/lib/journal/sketchInkCache";
+import { drawPetitionPaper, insertPetitionPaper } from "@/lib/journal/petitionPaper";
 import { createNotebookPage, exportNotebookFile, loadNotebookImage, notebookBlobDataUrl, notebookHasContent } from "@/lib/journal/sketchNotebookCanvas";
 
 /** Edge-to-edge, editable notebook with a standard PNG cover for journal previews. */
@@ -325,7 +326,11 @@ export default function SketchPad({
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = canvasBackground(paper, isNightMode);
     ctx.fillRect(0, 0, w, h);
-    drawPaper(ctx, paper, w, h, isNightMode);
+    const templatePage = notebookRef.current.pages[pageIndexRef.current];
+    if (templatePage.templateId) {
+      ctx.scale(pageScaleRef.current, pageScaleRef.current);
+      drawPetitionPaper(ctx, templatePage.templateId, templatePage.width, templatePage.height);
+    } else drawPaper(ctx, paper, w, h, isNightMode);
     ctx.restore();
 
     // 2. Re-render the strokes on the offscreen layer so the eraser only
@@ -446,7 +451,7 @@ export default function SketchPad({
     dprRef.current = dpr;
     sizeRef.current = { w: rect.width, h: rect.height };
     const page = notebookRef.current.pages[pageIndexRef.current];
-    if (!page.strokes.length && !strokesRef.current.length && !page.backgroundImageDataUrl) {
+    if (!page.strokes.length && !strokesRef.current.length && !page.backgroundImageDataUrl && !page.templateId) {
       page.width = Math.max(1, rect.width);
       page.height = Math.max(1, rect.height);
     }
@@ -536,6 +541,21 @@ export default function SketchPad({
     notifyStrokeChange();
     persistDraft();
   }, [finishActiveStroke, loadingNotebook, notebookError, notifyStrokeChange, persistDraft, showNotebookPage, snapshotNotebook]);
+
+  const addPetitionPages = useCallback(() => {
+    if (savingRef.current || loadingNotebook || notebookError) return;
+    if (finishActiveStroke()) notifyStrokeChange();
+    const next = insertPetitionPaper(snapshotNotebook(), pageIndexRef.current, MAX_NOTEBOOK_PAGES, () => crypto.randomUUID());
+    if (!next) {
+      window.alert("The petition needs four pages. This notepad does not have enough room.");
+      return;
+    }
+    notebookRef.current = next.notebook;
+    showNotebookPage(next.index);
+    notifyStrokeChange();
+    persistDraft();
+    dismissActions();
+  }, [finishActiveStroke, loadingNotebook, notebookError, notifyStrokeChange, snapshotNotebook, showNotebookPage, persistDraft, dismissActions]);
 
   // Repaint when the paper style changes (background only; strokes stay).
   useEffect(() => {
@@ -1173,6 +1193,9 @@ export default function SketchPad({
             <button type="button" onClick={() => { addPage(); dismissActions(); }} disabled={pageCount >= MAX_NOTEBOOK_PAGES || pageActionsDisabled} className={cn(actionClass, "text-blue-600")}>
               <Plus className="h-5 w-5" aria-hidden /> Add page
             </button>
+            <button type="button" onClick={addPetitionPages} disabled={pageActionsDisabled} className={cn(actionClass, "text-blue-600")}>
+              <FileText className="h-5 w-5" aria-hidden /> Kingdom Faith Petition
+            </button>
             {onInsertTimestamp ? (
               <button type="button" onClick={() => { onInsertTimestamp(); dismissActions(); }} disabled={saving} className={actionClass}>
                 <Clock className="h-5 w-5" aria-hidden /> Timestamp
@@ -1279,7 +1302,7 @@ export default function SketchPad({
           placement={toolbarPlacement}
           tool={tool}
           quickPenTool={lastDrawToolRef.current}
-          notepadActions={actionsTrigger}
+          notepadActions={<div className="pointer-events-auto flex items-center gap-2">{actionsTrigger}<button type="button" aria-label="Add Kingdom Faith Petition template" title="Add Kingdom Faith Petition template" onClick={addPetitionPages} disabled={pageActionsDisabled} className="flex h-12 shrink-0 items-center gap-1.5 rounded-full border border-white/90 bg-white/90 px-3 text-xs font-semibold text-slate-700 shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50"><FileText className="h-4 w-4" aria-hidden /> <span>Petition</span></button></div>}
           color={color}
           size={size}
           penColors={penColors}
