@@ -13,6 +13,8 @@ const canvasContext = {
   drawImage: vi.fn(),
   fill: vi.fn(),
   fillRect: vi.fn(),
+  fillText: vi.fn(),
+  scale: vi.fn(),
   lineTo: vi.fn(),
   moveTo: vi.fn(),
   quadraticCurveTo: vi.fn(),
@@ -507,6 +509,36 @@ describe("SketchPad", () => {
     expect(notebook?.pages[1].strokes[0].points[0]).toMatchObject({ x: 250, y: 300 });
     expect(notebook?.pages[2].strokes).toHaveLength(0);
     expect(notebook?.activePageId).toBe(notebook?.pages[2].id);
+  });
+
+  it("inserts four ruled petition pages directly from the writing dock and saves handwriting on them", async () => {
+    const onSave = vi.fn();
+    render(<SketchPad open onClose={vi.fn()} onSave={onSave} draftKey="petition-paper" />);
+    fireEvent.click(screen.getByRole("button", { name: "Add Kingdom Faith Petition template" }));
+    expect(loadSketchDraft("petition-paper")?.notebook?.pages.map(p => p.templateId)).toEqual(["kingdom-petition-1", "kingdom-petition-2", "kingdom-petition-3", "kingdom-petition-4"]);
+    writeStroke(100, 120);
+    fireEvent.click(notepadAction("Next page"));
+    writeStroke(110, 130);
+    fireEvent.click(notepadAction("Save notepad"));
+    await vi.waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+    const saved = await decodeNotebookPng(onSave.mock.calls[0][0]);
+    expect(saved?.pages).toHaveLength(4);
+    expect(saved?.pages[0]).toMatchObject({ templateId: "kingdom-petition-1", width: 768, height: 1024 });
+    expect(saved?.pages[0].strokes).toHaveLength(1);
+    expect(saved?.pages[1].strokes).toHaveLength(1);
+  });
+
+  it("preserves existing handwritten notes when inserting the petition template", async () => {
+    const onSave = vi.fn();
+    render(<SketchPad open onClose={vi.fn()} onSave={onSave} />);
+    writeStroke(100, 120);
+    fireEvent.click(screen.getByRole("button", { name: "Add Kingdom Faith Petition template" }));
+    fireEvent.click(notepadAction("Save notepad"));
+    await vi.waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+    const saved = await decodeNotebookPng(onSave.mock.calls[0][0]);
+    expect(saved?.pages).toHaveLength(5);
+    expect(saved?.pages[0].strokes).toHaveLength(1);
+    expect(saved?.pages[1].templateId).toBe("kingdom-petition-1");
   });
 
   it("reopens all pages from the saved file without relying on a local draft", async () => {
