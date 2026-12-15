@@ -3,7 +3,7 @@ import { getPrayerSection, isPrayerLanding, PRAYER_TABS } from "./navigation";
 
 describe("Prayer navigation", () => {
   it("lists Requests first", () => {
-    expect(PRAYER_TABS.map((tab) => tab.id)).toEqual(["requests", "overview", "praise", "timeline"]);
+    expect(PRAYER_TABS.map((tab) => tab.id)).toEqual(["requests", "overview", "praise", "timeline", "warfare", "provision"]);
     expect(PRAYER_TABS[0].to).toBe("/prayer");
   });
 
@@ -14,6 +14,12 @@ describe("Prayer navigation", () => {
       expect(isPrayerLanding("/prayer", search)).toBe(true);
     },
   );
+
+  it.each(["warfare", "provision"] as const)("selects the %s resource view without changing the ledger default", (view) => {
+    expect(getPrayerSection("/prayer", "?view=" + view)).toBe(view);
+    expect(isPrayerLanding("/prayer", "?view=" + view)).toBe(false);
+    expect(getPrayerSection("/prayer/requests", "?view=" + view)).toBe("requests");
+  });
 
   it("requires an explicit Overview selection", () => {
     expect(getPrayerSection("/prayer", "?view=overview")).toBe("overview");

@@ -3,6 +3,8 @@ export const PRAYER_TABS = [
   { id: "overview", to: "/prayer?view=overview", label: "Overview" },
   { id: "praise", to: "/prayer/praise", label: "Praise" },
   { id: "timeline", to: "/prayer/timeline", label: "Timeline" },
+  { id: "warfare", to: "/prayer?view=warfare", label: "Warfare" },
+  { id: "provision", to: "/prayer?view=provision", label: "Provision" },
 ] as const;
 
 export type PrayerSection = (typeof PRAYER_TABS)[number]["id"];
@@ -14,7 +16,8 @@ export type PrayerSection = (typeof PRAYER_TABS)[number]["id"];
 export function getPrayerSection(pathname: string, search = ""): PrayerSection | null {
   const path = pathname.replace(/\/+$/, "") || "/";
   if (path === "/prayer") {
-    return new URLSearchParams(search).get("view") === "overview" ? "overview" : "requests";
+    const view = new URLSearchParams(search).get("view");
+    return view === "overview" || view === "warfare" || view === "provision" ? view : "requests";
   }
   if (path === "/prayer/requests" || path.startsWith("/prayer/requests/")) return "requests";
   if (path === "/prayer/praise" || path.startsWith("/prayer/praise/")) return "praise";
