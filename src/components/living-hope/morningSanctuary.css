@@ -92,7 +92,7 @@
 .morning-progress-track { flex: 1; min-width: 0; height: 0.5rem; overflow: hidden; border-radius: 999px; background: hsl(var(--muted)); }
 .morning-progress-track > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #a36613, #c38930); }
 .morning-session-caption { margin: 0.55rem 0 1rem; font-size: 0.8rem; color: hsl(var(--muted-foreground)); }
-.morning-rhythm { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.65rem; }
+.morning-rhythm { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.65rem; }
 .morning-rhythm-item { display: flex; align-items: center; gap: 0.55rem; min-width: 0; padding: 0.65rem; border-radius: 0.9rem; border: 1px solid hsl(var(--border) / 65%); }
 .morning-rhythm-item h3 { font-size: 0.8rem; font-weight: 600; overflow-wrap: anywhere; }
 .morning-rhythm-item p { margin-top: 0.15rem; font-size: 0.7rem; line-height: 1.4; color: hsl(var(--muted-foreground)); }
@@ -240,7 +240,7 @@
   .morning-rhythm { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .morning-rhythm-item { padding: 0.65rem 0.45rem; gap: 0.4rem; }
   .morning-rhythm-item .morning-icon-bubble { height: 2rem; width: 2rem; }
-  .morning-rhythm-item:last-child { grid-column: 1 / -1; }
+  .morning-rhythm-item:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .morning-resource-grid, .morning-assignment-fields { grid-template-columns: minmax(0, 1fr); }
   .morning-section-heading { flex-wrap: wrap; gap: 0.65rem; }
   .morning-theme .morning-music-layout { display: block; }

@@ -115,7 +115,7 @@ export function buildMorningReviewJournalContent(ctx: MorningReviewJournalContex
   if (assignment?.mustDo?.trim()) assignmentLines.push(`- **The one thing:** ${assignment.mustDo.trim()}`);
   if (assignment?.avoid?.trim()) assignmentLines.push(`- **Protect the day from:** ${assignment.avoid.trim()}`);
 
-  if (dailyBread?.action.trim()) assignmentLines.push(`- **Daily Bread action:** ${dailyBread.action.trim()}`);
+  if (dailyBread?.action.trim() && dailyBread.action.trim() !== assignment?.mustDo?.trim()) assignmentLines.push(`- **Daily Bread action:** ${dailyBread.action.trim()}`);
 
   const routineLines =
     ctx.workbook?.routine

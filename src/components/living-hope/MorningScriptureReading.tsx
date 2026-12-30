@@ -41,7 +41,7 @@ function VerifiedChapter({ target }: { target: MorningChapter }) {
   </article>;
 }
 
-function InlineReading({ scripture }: { scripture: MorningScripture }) {
+export function InlineReading({ scripture }: { scripture: MorningScripture }) {
   const [index, setIndex] = useState(0);
   let chapters: MorningChapter[];
   try { chapters = morningReadingChapters(scripture); }

@@ -39,13 +39,13 @@ export function getMorningFormulaEntryTarget(opts: {
     return {
       href: "/living-hope/review",
       headline: "Review again",
-      subline: "Guided morning · or switch to structured view",
+      subline: "Worship, gratitude, Scripture, prayer, story and one action",
     };
   }
 
   return {
     href: "/living-hope/review",
     headline: isMorning ? "Start today's formula" : "Review your vision",
-    subline: "Guided worship → thanks → scripture → prayer → align → surrender",
+    subline: "Guided worship, gratitude, Scripture, prayer, story and one action",
   };
 }

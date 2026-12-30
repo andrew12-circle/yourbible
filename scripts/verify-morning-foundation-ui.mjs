@@ -102,7 +102,7 @@ try {
     await inspect(size, "scene-bridge");
     await page.getByRole("button", { name: "assignment", exact: true }).click();
     await page.getByRole("button", { name: "Add without replacing my assignment", exact: true }).click();
-    assert.equal(await page.getByRole("textbox", { name: "The one thing — if only one thing gets done", exact: true }).inputValue(), "Keep my existing priority\nListen carefully at dinner.");
+    assert.equal(await page.getByRole("textbox", { name: "The one thing", exact: true }).inputValue(), "Keep my existing priority\nListen carefully at dinner.");
     await inspect(size, "assignment");
     await page.getByRole("button", { name: "worship", exact: true }).click();
     await page.getByRole("button", { name: "Start prayer timer", exact: true }).click();

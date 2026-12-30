@@ -1,3 +1,4 @@
+import type { MorningReadingReceipt } from "./quietMorning";
 import type { DailyBreadDraft } from "./dailyBread";
 import { emptyMorningFoundationSession, parseMorningFoundationSession, type MorningFoundationSession } from "./morningFoundation";
 import type { GoalTouch } from "@/lib/livingHope/api";
@@ -16,6 +17,8 @@ const STORAGE_KEY = "yb_morning_ritual_draft_v1";
 
 export interface MorningRitualDraft {
   reviewDate: string;
+  quietMode?: boolean;
+  confirmedReading?: MorningReadingReceipt;
   expressMode: boolean;
   guidedMode: boolean;
   stepIndex: number;
@@ -41,6 +44,8 @@ export interface MorningRitualDraft {
 
 export interface MorningRitualDraftSummary {
   reviewDate: string;
+  quietMode?: boolean;
+  confirmedReading?: MorningReadingReceipt;
   expressMode: boolean;
   guidedMode: boolean;
   stepIndex: number;
@@ -52,6 +57,8 @@ export interface MorningRitualDraftSummary {
 }
 
 export interface MorningRitualDraftInput {
+  quietMode?: boolean;
+  confirmedReading?: MorningReadingReceipt;
   expressMode: boolean;
   guidedMode: boolean;
   stepIndex: number;
@@ -111,6 +118,8 @@ export function saveMorningRitualDraft(userId: string, input: MorningRitualDraft
 
   const draft: MorningRitualDraft = {
     reviewDate: localDateISO(),
+    quietMode: input.quietMode,
+    confirmedReading: input.confirmedReading,
     expressMode: input.expressMode,
     guidedMode: input.guidedMode,
     stepIndex: clampRitualStepIndex(input.stepIndex, input.steps),
@@ -157,7 +166,7 @@ export function summarizeMorningRitualDraft(draft: MorningRitualDraft | null): M
     guidedMode: draft.guidedMode ?? true,
     stepIndex: draft.stepIndex,
     completedStepKeys: draft.completedStepKeys,
-    totalSteps: draft.totalSteps,
+    totalSteps: draft.quietMode ? draft.totalSteps - 1 : draft.totalSteps,
     stepLabel: draft.stepLabel,
     inProgress,
   };

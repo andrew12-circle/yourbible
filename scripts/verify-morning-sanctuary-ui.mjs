@@ -40,24 +40,28 @@ import { MorningFormulaHub } from '@/components/living-hope/MorningFormulaHub';
 import { MorningSessionHero } from '@/components/living-hope/MorningSessionHero';
 import { MorningSessionFooter } from '@/components/living-hope/MorningSessionFooter';
 import { MorningFormulaSessionTimer } from '@/components/living-hope/MorningFormulaSessionTimer';
-import { MorningGuidedExperience } from '@/components/living-hope/MorningGuidedExperience';
+import { MorningExperience } from '@/components/living-hope/QuietMorning';
+import { QuietProgress, QuietOptions } from '@/components/living-hope/QuietNavigation';
+import { quietSteps } from '@/lib/livingHope/quietMorning';
 import { MorningSessionComplete } from '@/components/living-hope/MorningSessionComplete';
 import { WorkbookSectionEditor } from '@/components/living-hope/WorkbookSectionEditor';
 import FutureLetterPage from '@/pages/living-hope/FutureLetterPage';
 import { emptyWorkbook, WORKBOOK_SECTIONS } from '@/lib/livingHope/workbookTypes';
-import { emptyDailyAssignment, DEFAULT_SURRENDER_PRAYER, ritualStepSubtitle } from '@/lib/livingHope/morningRitual';
+import { emptyDailyAssignment, DEFAULT_SURRENDER_PRAYER, ritualStepLabel, ritualStepSubtitle } from '@/lib/livingHope/morningRitual';
 import { DEFAULT_COVERING_PRAYER } from '@/lib/livingHope/coveringPrayer';
 import { upsertWorshipMusicHistory } from '@/lib/livingHope/worshipMusic';
 const initialWorkbook = { ...emptyWorkbook(), vision_headline: 'A faithful, present life.', vision_tagline: 'Practice the next right step.', income_lines: [{ id: 'line1', label: 'Meaningful work', amount: '5000' }], income_total_label: 'Monthly plan', stories: [{ id: 'scene1', title: 'A peaceful morning', text: 'The room is quiet. I take a breath, listen closely, and give my family my full attention.' }], manifesto: [{ id: 'manifesto1', text: 'I choose faithfulness over hurry.' }], quotes: [{ id: 'quote1', text: 'Make room for what matters.' }], lifestyle: ['Leave room for rest.'], routine: [{ id: 'routine1', label: 'Morning prayer', detail: 'Begin before opening email.' }], business_targets: [{ id: 'business1', name: 'Meaningful work', kpis: ['Serve one person well.'] }], financial_standards: ['Review the plan each week.'], family_leadership: ['Be present and listen.'], rules_of_operation: ['Pause before responding.'], metrics: [{ id: 'metric1', label: 'Focused work', unit: 'minutes' }], worship_playlist_url: 'https://www.youtube.com/watch?v=gUaoXqB73o8', worship_music_history: upsertWorshipMusicHistory([], 'https://www.youtube.com/watch?v=gUaoXqB73o8').map(item => ({ ...item, title: 'Morning worship', thumbnail_url: 'https://example.invalid/test-cover.jpg' })) };
 const goal = { id: 'goal1', status: 'active', title: 'Be present with my family', vivid_detail: 'A calm, attentive conversation.' };
-const steps = ['intro','worship','thanksgiving','scripture','prayer','manifesto','vision','story','surrender','covering','assignment','goal','metrics','done'].map(kind => kind === 'goal' ? { kind, goalId: goal.id } : { kind });
+const classicSteps = ['intro','worship','thanksgiving','scripture','prayer','manifesto','vision','story','surrender','covering','assignment','goal','metrics','done'].map(kind => kind === 'goal' ? { kind, goalId: goal.id } : { kind });
 const view = new URLSearchParams(window.location.search).get('view') || 'hub';
+const simple = view.startsWith('simple:');
+const steps = simple ? quietSteps : classicSteps;
 const sectionKey = view.startsWith('workbook:') ? view.slice(9) : null;
 const route = sectionKey ? '/living-hope/workbook/' + sectionKey : view === 'letter' ? '/living-hope/letter' : '/living-hope';
 const query = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } });
 function Contents() {
  const [workbook, setWorkbook] = useState(initialWorkbook);
- const [stepIndex, setStepIndex] = useState(Math.max(0, steps.findIndex(step => step.kind === view)));
+ const [stepIndex, setStepIndex] = useState(Math.max(0, steps.findIndex(step => step.kind === (simple ? view.slice(7) : view))));
  const [duration, setDuration] = useState(60);
  const [thanksgivingNow, setNow] = useState(['A new morning', 'People who care for me', '', '', '']);
  const [thanksgivingNotYet, setAhead] = useState(['Wisdom for the day ahead', '', '', '', '']);
@@ -82,12 +86,13 @@ function Contents() {
  const step = steps[stepIndex];
  const back = () => setStepIndex(index => Math.max(0, index - 1));
  const next = () => setStepIndex(index => Math.min(steps.length - 1, index + 1));
- return <LivingHopeChrome session stepKey={step.kind} title="Morning formula"
-  hero={step.kind !== 'done' ? <MorningSessionHero steps={steps} stepIndex={stepIndex} goalTotal={1} onStepIndexChange={setStepIndex} title={step.kind === 'intro' ? 'Make room for your morning.' : ritualStepSubtitle(step, 0, 1)} /> : undefined}
-  right={<MorningFormulaSessionTimer durationMin={duration} onDurationChange={setDuration} stepRemainingMs={505000} sessionRemainingMs={3600000} stepExpired={false} visible />}
+ return <LivingHopeChrome session stepKey={step.kind} className={simple ? 'quiet-morning' : undefined} title={simple ? ritualStepLabel(step) : 'Morning formula'}
+  hero={!simple && step.kind !== 'done' ? <MorningSessionHero steps={steps} stepIndex={stepIndex} goalTotal={1} onStepIndexChange={setStepIndex} title={step.kind === 'intro' ? 'Make room for your morning.' : ritualStepSubtitle(step, 0, 1)} /> : undefined}
+  right={simple ? <QuietOptions onGo={setStepIndex} disabled={false} index={stepIndex} onClassic={() => {}} /> : <MorningFormulaSessionTimer durationMin={duration} onDurationChange={setDuration} stepRemainingMs={505000} sessionRemainingMs={3600000} stepExpired={false} visible />}
   footer={step.kind !== 'done' ? <MorningSessionFooter steps={steps} stepIndex={stepIndex} saving={false} onBack={back} onContinue={next} /> : undefined}>
   <div className="flex-1 flex flex-col py-3"><div className="flex-1 flex flex-col">
-   {step.kind === 'done' ? <MorningSessionComplete userId="morning-browser-fixture" entryId={null} reference="John 14:1–6" reflection="A thought to carry into the day." assignment={{ ...assignment, mustDo: 'Make time for one unhurried conversation.' }} /> : <MorningGuidedExperience
+   {simple && <QuietProgress index={stepIndex} />}
+   {step.kind === 'done' ? <MorningSessionComplete userId="morning-browser-fixture" entryId={null} reference="John 14:1–6" reflection="A thought to carry into the day." assignment={{ ...assignment, mustDo: 'Make time for one unhurried conversation.' }} /> : <MorningExperience quiet={simple ? { userId: 'morning-browser-fixture', bread: { selection: null }, onDefer: next, confirmed: false } : undefined}
     step={step} formalName="Morning reader" letter={null} workbook={workbook} manifestoItem={workbook.manifesto[0]}
     storySuggestedIndex={0} storySelectedIndex={selectedStory} onStorySelectedIndexChange={setSelectedStory}
     onAddStory={text => setWorkbook(value => ({ ...value, stories: [...value.stories, { id: crypto.randomUUID(), text }] }))}
@@ -108,7 +113,7 @@ function Contents() {
     prayerRecordings={workbook.prayer_recordings} onPrayerRecordingChange={(key, value) => setWorkbook(book => ({ ...book, prayer_recordings: { ...book.prayer_recordings, [key]: value } }))}
     onDayAheadPrayerChange={text => setWorkbook(book => ({ ...book, day_ahead_prayer: text }))}
    />}
-  </div>{step.kind !== 'done' && <details className="mt-7 border-t border-border/40 pt-2 text-sm text-muted-foreground"><summary className="min-h-11 cursor-pointer py-3">Session options</summary><p>Fixture session options</p></details>}</div>
+  </div>{!simple && step.kind !== 'done' && <details className="mt-7 border-t border-border/40 pt-2 text-sm text-muted-foreground"><summary className="min-h-11 cursor-pointer py-3">Session options</summary><p>Fixture session options</p></details>}</div>
  </LivingHopeChrome>;
 }
 function App() { return <QueryClientProvider client={query}><TooltipProvider><MemoryRouter initialEntries={[route]}><div className="demo-shell"><aside className="demo-sidebar"><h2>Belief</h2><small>ARCHITECTURE</small><nav>{['Overview','Bible','Journal','Prayer','Notes','Morning formula','Mind map','Artifacts'].map(label => <div key={label} className={label === 'Morning formula' ? 'active' : ''}>{label}</div>)}</nav></aside><div className="demo-main"><Contents /></div></div></MemoryRouter></TooltipProvider></QueryClientProvider>; }
@@ -123,7 +128,7 @@ let browser;
 let page;
 const errors = [];
 const report = [];
-const views = ['hub', 'intro', 'worship', 'thanksgiving', 'scripture', 'prayer', 'manifesto', 'vision', 'story', 'surrender', 'covering', 'assignment', 'goal', 'metrics', 'done', 'letter', ...['vision','stories','manifesto','quotes','lifestyle','routine','business','standards','family','rules','weekly','metrics'].map(key => `workbook:${key}`)];
+const views = ['hub', 'simple:worship', 'simple:thanksgiving', 'simple:scripture', 'simple:prayer', 'simple:story', 'simple:assignment', 'intro', 'worship', 'thanksgiving', 'scripture', 'prayer', 'manifesto', 'vision', 'story', 'surrender', 'covering', 'assignment', 'goal', 'metrics', 'done', 'letter', ...['vision','stories','manifesto','quotes','lifestyle','routine','business','standards','family','rules','weekly','metrics'].map(key => `workbook:${key}`)];
 try {
   server = await createServer({ root, configFile: false, plugins: [react()], optimizeDeps: { entries: [path.join(temporary, 'index.html')] }, resolve: { alias: [
     ...['@/contexts/AuthContext', '@/hooks/useAppShellMode', '@/hooks/useKeyboardInset', '@/hooks/useLivingHope', '@/hooks/useBibles', '@/hooks/usePassage'].map(find => ({ find, replacement: path.join(temporary, 'environment.tsx') })),
@@ -167,6 +172,15 @@ try {
     console.log(`${size}: landing, all session states, letter and foundation layouts passed.`);
   }
   await page.setViewportSize({ width: 1724, height: 980 });
+  await show('simple:worship');
+  const music = await page.getByRole('link', { name: 'Begin worship' }).getAttribute('href');
+  assert.ok(music?.startsWith('https://www.youtube.com/'), 'Expected saved worship music');
+  await page.getByRole('button', { name: 'Without music' }).click();
+  await page.getByRole('button', { name: 'Return to my morning' }).click();
+  await show('simple:prayer');
+  await page.getByRole('heading', { name: 'Search My Heart' }).waitFor();
+  await show('simple:story');
+  await page.getByRole('button', { name: 'Play narration' }).waitFor();
   await show('hub');
   assert.equal(await page.getByRole('progressbar', { name: "Today's session progress" }).getAttribute('aria-valuenow'), '0');
   await page.getByText('Explore all foundation sections', { exact: true }).click();
@@ -207,7 +221,7 @@ try {
   assert.equal(await page.locator('.morning-step-disclosure').evaluate(element => element.open), false);
   await page.locator('.morning-session-footer button').last().click();
   await page.locator('[data-morning-step="thanksgiving"] #morning-session-title').waitFor();
-  assert.equal(await page.locator('#morning-session-title').textContent(), 'Thanksgiving');
+  assert.equal(await page.locator('#morning-session-title').textContent(), 'Gratitude');
   assert.equal(await page.locator('main').evaluate(element => element.scrollTop), 0);
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'morning-session-title');
 
