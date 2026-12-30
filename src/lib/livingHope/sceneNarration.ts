@@ -22,7 +22,15 @@ export async function getOrCreateSceneNarration(input: {
     },
   });
 
-  if (error) throw error;
+  if (error) {
+    // Supabase's generic HTTP error hides the actionable response body.
+    const context = (error as { context?: Response }).context;
+    if (context && typeof context.json === "function") {
+      const body = await context.json().catch(() => null);
+      if (typeof body?.error === "string") throw new Error(body.error);
+    }
+    throw new Error("Narration service is unavailable. Try again or use device voice.");
+  }
   if (!data?.audio_url || !data?.storage_path || !data?.fingerprint) {
     throw new Error(data?.error || "Scene narration was not created");
   }
