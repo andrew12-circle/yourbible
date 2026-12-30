@@ -7,6 +7,7 @@ import type { LivingHopeGoalRow, LivingHopeLetterRow, LivingHopeReviewRow } from
 import { findMorningReviewJournalEntry } from "@/lib/livingHope/morningReviewJournal";
 import { getMorningFormulaEntryTarget } from "@/lib/livingHope/morningFormulaEntry";
 import { loadMorningRitualDraft, resolveDraftStepIndex, summarizeMorningRitualDraft } from "@/lib/livingHope/morningRitualDraft";
+import { quietSteps } from "@/lib/livingHope/quietMorning";
 import { buildRitualSteps } from "@/lib/livingHope/morningRitual";
 import { morningJourneyProgress } from "@/lib/livingHope/morningPresentation";
 import { localDateISO } from "@/lib/lifePriorities";
@@ -30,7 +31,8 @@ const rhythm = [
   { title: "Gratitude", detail: "Notice His goodness", icon: Heart, tone: "rose" },
   { title: "Scripture", detail: "Listen to the Word", icon: BookOpen, tone: "blue" },
   { title: "Prayer", detail: "Bring it to Him", icon: Sparkles, tone: "green" },
-  { title: "Today's focus", detail: "Live with purpose", icon: Target, tone: "violet" },
+  { title: "Story", detail: "Listen and visualize", icon: Eye, tone: "blue" },
+  { title: "Today", detail: "Choose one step", icon: Target, tone: "violet" },
 ];
 const resources = [
   { href: "/living-hope/workbook/stories", title: "Your scenes", detail: "Return to the life you are practicing.", icon: Eye },
@@ -54,7 +56,7 @@ export function MorningFormulaHub({ workbook, letter, goals, todayReview, streak
   const summary = summarizeMorningRitualDraft(draft);
   const resuming = Boolean(summary?.inProgress);
   const entry = getMorningFormulaEntryTarget({ ritualReady, reviewedToday, draft: summary });
-  const steps = buildRitualSteps(workbook, goals.filter((goal) => goal.status === "active"), resuming && Boolean(draft?.expressMode));
+  const steps = !resuming || draft?.quietMode ? quietSteps : buildRitualSteps(workbook, goals.filter((goal) => goal.status === "active"), resuming && Boolean(draft?.expressMode));
   const progress = morningJourneyProgress(steps, resuming && draft ? resolveDraftStepIndex(draft, steps) : 0, reviewedToday && !resuming);
   const href = resuming ? entry.href : reviewedToday && journalEntryId ? `/journal/${journalEntryId}` : "/living-hope/review";
   const label = resuming ? `Resume at ${summary?.stepLabel}` : reviewedToday ? "Open today's journal" : "Begin my morning";
@@ -104,7 +106,7 @@ export function MorningFormulaHub({ workbook, letter, goals, todayReview, streak
         <div className="morning-cover" aria-hidden="true"><Sunrise /><span>Morning<strong>formula</strong></span></div>
         <div className="morning-overview-body">
           <div className="morning-section-heading"><div><p className="morning-eyebrow">Your daily rhythm</p><h2>Your morning with God</h2>
-            <p>{resuming ? "Your morning is still here. Pick up where you left off." : reviewedToday ? "Your reflections and priorities are together in today's journal." : "Worship, read, reflect, pray, and choose one faithful next step."}</p>
+            <p>{resuming ? "Your morning is still here. Pick up where you left off." : reviewedToday ? "Your reflections and priorities are together in today's journal." : "Start with worship. Listen to a story and leave with one step for today."}</p>
           </div><span className="morning-status-chip">{resuming ? "In progress" : reviewedToday ? "Complete" : "Ready when you are"}</span></div>
           <div className="morning-progress-line"><div className="morning-progress-track" role="progressbar" aria-label="Today's session progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.percent}
             aria-valuetext={`${progress.completed} of ${progress.total} activities completed`}><span style={{ width: `${progress.percent}%` }} /></div><span>{progress.percent}% complete</span></div>

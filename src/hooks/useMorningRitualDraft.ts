@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { localDateISO } from "@/lib/lifePriorities";
 import {
   clearMorningRitualDraft,
   loadMorningRitualDraft,
@@ -15,11 +16,12 @@ export function useMorningRitualDraftPersistence(
   opts?: { enabled?: boolean; onRestore?: (draft: ReturnType<typeof loadMorningRitualDraft>) => void },
 ) {
   const restored = useRef(false);
+  const mountedDate = useRef(localDateISO());
   const latest = useRef({ userId, input, enabled: opts?.enabled !== false });
   latest.current = { userId, input, enabled: opts?.enabled !== false };
   useEffect(() => {
     const flush = () => {
-      if (!userId || latest.current.userId !== userId || !latest.current.input || !latest.current.enabled) return;
+      if (mountedDate.current !== localDateISO() || !userId || latest.current.userId !== userId || !latest.current.input || !latest.current.enabled) return;
       try { saveMorningRitualDraft(userId, latest.current.input); } catch { /* Keep in-memory state. */ }
     };
     window.addEventListener("pagehide", flush);
@@ -43,7 +45,7 @@ export function useMorningRitualDraftPersistence(
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       timer.current = null;
-      saveMorningRitualDraft(userId, input);
+      if (mountedDate.current === localDateISO()) saveMorningRitualDraft(userId, input);
     }, SAVE_DEBOUNCE_MS);
     return () => {
       if (timer.current) clearTimeout(timer.current);

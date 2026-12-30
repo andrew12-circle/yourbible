@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MorningVoiceField } from "@/components/living-hope/MorningVoiceField";
 import { SceneCoverImage } from "@/components/living-hope/SceneCoverImage";
+import { QuietStoryPlayer } from "@/components/living-hope/QuietStoryPlayer";
 import { supabase } from "@/integrations/supabase/client";
 import { getSignedPhotoUrl } from "@/lib/journal/photos";
 import { getOrCreateSceneNarration } from "@/lib/livingHope/sceneNarration";
@@ -66,6 +67,7 @@ type AceSceneSettings = {
 };
 
 type Props = {
+  compact?: boolean;
   stories: WorkbookStory[];
   suggestedIndex: number;
   selectedIndex: number | null;
@@ -127,7 +129,25 @@ function SceneReader({ title, text, onClose }: { title: string; text: string; on
   );
 }
 
-export function MorningStoryPanel({
+function readAceStory(): WorkbookStory {
+  let saved: Partial<AceSceneSettings> | null = null;
+  try {
+    saved = JSON.parse(window.localStorage.getItem(ACE_STORAGE_KEY) || "null");
+  } catch { /* The built-in story works without local storage. */ }
+  return {
+    id: "ace",
+    title: "ACE Is Working",
+    text: typeof saved?.text === "string" && saved.text.trim() ? saved.text : DEFAULT_ACE_SCENE_TEXT,
+    narration_storage_path: typeof saved?.audioStoragePath === "string" ? saved.audioStoragePath : undefined,
+  };
+}
+
+export function MorningStoryPanel(props: Props) {
+  if (!props.compact) return <StoryLibrary {...props} />;
+  return <QuietStoryPlayer {...props} readAceStory={readAceStory} signRecording={getSceneAudioUrl} />;
+}
+
+function StoryLibrary({
   stories,
   suggestedIndex,
   selectedIndex,

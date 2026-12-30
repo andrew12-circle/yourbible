@@ -1,0 +1,61 @@
+.morning-theme.quiet-morning {
+  --background: 0 0% 100%;
+  --foreground: 212 44% 15%;
+  --muted-foreground: 209 20% 37%;
+  --primary: 208 58% 37%;
+}
+.dark .morning-theme.quiet-morning {
+  --background: 217 39% 9%;
+  --foreground: 212 35% 95%;
+  --muted-foreground: 214 21% 73%;
+  --card: 217 39% 12%;
+  --primary: 211 83% 78%;
+}
+.quiet-morning .morning-theme-topbar { border: 0; padding-bottom: .5rem; }
+.quiet-morning .morning-theme-topbar > span { font-size: 1rem; font-weight: 650; }
+.quiet-morning.morning-session .morning-session-width { max-width: 66rem; }
+.morning-theme.quiet-morning .morning-no-hero { padding-block: .2rem 1rem; }
+.quiet-morning .morning-session-footer .morning-session-width { max-width: 38rem; }
+.morning-theme.quiet-morning .morning-session-footer { border: none; box-shadow: none; }
+.morning-theme.quiet-morning .morning-session-footer button:last-child,
+.morning-theme.quiet-morning .morning-session-footer button:last-child:hover {
+  border-radius: 9999px;
+  background: hsl(var(--foreground));
+  color: hsl(var(--background));
+  font-weight: 600;
+}
+.quiet-hall {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(0,1fr);
+  min-height: min(62dvh,36rem);
+  background: #101e30;
+  border-radius: 1.7rem;
+  overflow: hidden;
+  color: white;
+}
+.quiet-hall > img { width: 100%; height: 100%; object-fit: cover; object-position: center 45%; max-height: min(72dvh,44rem); }
+.quiet-invitation { align-self: center; padding: clamp(1.35rem,4vw,3rem); text-align: center; }
+.quiet-play {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: .5rem;
+  background: white;
+  color: #152639;
+  width: 100%;
+  max-width: 20rem;
+  border-radius: 999px;
+  min-height: 3.25rem;
+  margin: 1.5rem auto .2rem;
+  font-weight: 600;
+}
+.quiet-play:hover { background: #e6f0fa; }
+.quiet-hall :focus-visible { outline: 3px solid #f6c67e; outline-offset: 3px; }
+@media (max-width: 700px) {
+  .quiet-hall { display: block; min-height: 0; max-width: 29rem; margin-inline: auto; }
+  .quiet-hall > img { height: clamp(13.5rem,44dvh,27rem); object-position: center 41%; }
+  .quiet-invitation { position: relative; margin-top: -5rem; padding: 4.25rem 1.1rem .7rem; background: linear-gradient(transparent, #101e30 5rem); }
+  .quiet-invitation h2 { font-size: 2rem; }
+  .quiet-invitation p { margin-top: .45rem; }
+  .quiet-play { margin-top: 1rem; }
+}

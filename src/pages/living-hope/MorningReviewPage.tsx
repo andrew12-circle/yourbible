@@ -17,7 +17,9 @@ import { MorningSessionComplete } from "@/components/living-hope/MorningSessionC
 import { flushJournalDocument, peekJournalDocument } from "@/lib/journal/journalDocuments";
 import { MorningSessionHero } from "@/components/living-hope/MorningSessionHero";
 import { MorningRitualStepPanels } from "@/components/living-hope/MorningRitualStepPanels";
-import { MorningGuidedExperience } from "@/components/living-hope/MorningGuidedExperience";
+import { MorningExperience } from "@/components/living-hope/QuietMorning";
+import { QuietOptions, QuietProgress } from "@/components/living-hope/QuietNavigation";
+import { confirmReading, quietSteps, quietStepIndex, readingFromReceipt, type MorningReadingReceipt } from "@/lib/livingHope/quietMorning";
 import { appendWorkbookStory } from "@/components/living-hope/MorningStoryPanel";
 import { useLivingHope } from "@/hooks/useLivingHope";
 import { useLivingHopeWorkbook } from "@/hooks/useLivingHopeWorkbook";
@@ -45,7 +47,10 @@ import {
   emptyConnectionNotes,
   emptyDailyAssignment,
   emptyThanksgivingLists,
+  parseConnectionNotes,
+  parseThanksgivingLists,
   ritualStepSubtitle,
+  ritualStepLabel,
   ritualStepKey,
   type DailyAssignment,
   type MorningConnectionNotes,
@@ -67,17 +72,17 @@ import { localDateISO } from "@/lib/lifePriorities";
 
 export default function MorningReviewPage() {
   const auth = useAuth();
-  return <MorningReviewSession key={auth.user?.id ?? "guest"} auth={auth} />;
+  return <MorningReviewSession key={`${auth.user?.id ?? "guest"}:${localDateISO()}`} auth={auth} />;
 }
 
 function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
   const { user, profile, loading } = auth;
   const navigate = useNavigate();
-  const { busy, goals, letter, load, setTodayReview } = useLivingHope(user?.id);
+  const { busy, goals, letter, load, todayReview, setTodayReview } = useLivingHope(user?.id);
   const { busy: wbBusy, workbook, update: updateWorkbook, save: saveWorkbook, flush: flushWorkbook } = useLivingHopeWorkbook(user?.id);
   const [searchParams] = useSearchParams();
   const {
-    scripture,
+    scripture: nextReading,
     busy: scriptureBusy,
     error: scriptureError,
     generateDaily,
@@ -94,6 +99,10 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
     syncThanksgiving: syncThanksgivingToJournal,
   } = useMorningConversationEntry(user?.id);
 
+  const [quietMode, setQuietMode] = useState(() => !["structured", "express", "guided"].includes(searchParams.get("mode") ?? ""));
+  const [sessionDate] = useState(localDateISO);
+  const [confirmedReading, setConfirmedReading] = useState<MorningReadingReceipt>();
+  const scripture = confirmedReading ? readingFromReceipt(confirmedReading) : nextReading;
   const [expressMode, setExpressMode] = useState(() => searchParams.get("mode") === "express");
   const [guidedMode, setGuidedMode] = useState(() => {
     const mode = searchParams.get("mode");
@@ -122,6 +131,8 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
   const reducedMotion = useReducedMotion();
   const [journalEntryId, setJournalEntryId] = useState<string | null>(null);
   const restoredFormulaStep = useRef(false);
+  const reviewLoaded = useRef(false);
+  const hasGratitudeEdits = useRef(false);
   const pendingDraftRestore = useRef<MorningRitualDraft | null>(null);
   const draftRestored = useRef(false);
 
@@ -132,13 +143,13 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
   const storySuggestedIndex = workbook?.stories.length ? seed % workbook.stories.length : 0;
 
   const [storySelectedIndex, setStorySelectedIndex] = useState<number | null>(null);
-  const storyIndex =
+  const storyIndex = storySelectedIndex === -1 ? null :
     storySelectedIndex ??
     (workbook?.stories.length ? storySuggestedIndex : null);
 
   const steps = useMemo(
-    () => buildRitualSteps(workbook, activeGoals, expressMode),
-    [workbook, activeGoals, expressMode],
+    () => quietMode ? quietSteps : buildRitualSteps(workbook, activeGoals, expressMode),
+    [quietMode, workbook, activeGoals, expressMode],
   );
   const step = steps[stepIndex] ?? { kind: "done" as const };
   const currentGoal = step.kind === "goal" ? activeGoals.find((g) => g.id === step.goalId) : null;
@@ -146,7 +157,7 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
 
   const formalName = formatFormalGreetingName(resolveProfileDisplayName(profile, user));
   const useGuidedUi = guidedMode && !expressMode;
-  const formulaTimer = useMorningFormulaTimer(steps, stepIndex);
+  const formulaTimer = useMorningFormulaTimer(quietMode ? [] : steps, stepIndex);
   const resumeWorshipInterval = useRef(false);
   useEffect(() => { resumeWorshipInterval.current = false; }, [stepIndex]);
   const bread = useDailyBread(user?.id, !loading);
@@ -154,6 +165,9 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
 
   const applyDraftRestore = useCallback((draft: MorningRitualDraft) => {
     pendingDraftRestore.current = draft;
+    hasGratitudeEdits.current = Boolean(draft.thanksgivingNow.some(Boolean) || draft.thanksgivingNotYet.some(Boolean));
+    setQuietMode(draft.quietMode ?? (draft.stepKey === "intro" && !draft.expressMode && draft.guidedMode));
+    setConfirmedReading(draft.confirmedReading);
     setExpressMode(draft.expressMode);
     setGuidedMode(draft.guidedMode ?? true);
     setTouches(draft.touches);
@@ -173,6 +187,8 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
 
   const draftInput = useMemo(
     () => ({
+      quietMode,
+      confirmedReading,
       expressMode,
       guidedMode,
       stepIndex,
@@ -195,6 +211,8 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
       storySelectedIndex,
     }),
     [
+      quietMode,
+      confirmedReading,
       expressMode,
       guidedMode,
       stepIndex,
@@ -219,12 +237,15 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
   );
 
   useMorningRitualDraftPersistence(user?.id, draftInput, {
-    enabled: step.kind !== "done" && !saving,
+    enabled: !busy && !wbBusy && step.kind !== "done" && !saving,
     onRestore: applyDraftRestore,
   });
 
   useEffect(() => {
-    if (draftRestored.current || !pendingDraftRestore.current || !steps.length) return;
+    if (draftRestored.current || !pendingDraftRestore.current || !steps.length || busy || wbBusy) return;
+    const pending = pendingDraftRestore.current;
+    const restoreQuiet = pending.quietMode ?? (pending.stepKey === "intro" && !pending.expressMode && pending.guidedMode);
+    if (restoreQuiet !== quietMode || pending.expressMode !== expressMode) return;
     if (restoredFormulaStep.current) {
       pendingDraftRestore.current = null;
       draftRestored.current = true;
@@ -235,20 +256,48 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
     setStepIndex(idx);
     pendingDraftRestore.current = null;
     draftRestored.current = true;
-  }, [steps]);
+  }, [steps, busy, wbBusy, quietMode, expressMode]);
+
+  // A refresh after finishing has no local draft. Reuse the existing day's
+  // answers before allowing edits, including fields only visible in the full routine.
+  useEffect(() => {
+    if (busy || wbBusy || reviewLoaded.current) return;
+    reviewLoaded.current = true;
+    if (draftRestored.current || pendingDraftRestore.current || !todayReview || todayReview.review_date !== sessionDate || todayReview.user_id !== user?.id) return;
+    const notes = parseConnectionNotes(todayReview.connection_notes);
+    const lists = parseThanksgivingLists(notes);
+    setThanksgivingNow(lists.now);
+    setThanksgivingNotYet(lists.notYet);
+    if (notes.scripture_ref) setConfirmedReading({ reference: notes.scripture_ref });
+    setScriptureReflection(notes.scripture_reflection ?? "");
+    setDailyAssignmentState(notes.daily_assignment ?? emptyDailyAssignment());
+    if (notes.daily_bread) setDailyBreadDraft({ selection: notes.daily_bread });
+    if (notes.foundation) setFoundation(notes.foundation);
+    if (notes.covering_note) setCovering(notes.covering_note);
+    if (todayReview.surrender_note) setSurrender(todayReview.surrender_note);
+    setStoryRecall(notes.story_recall ?? "");
+    setStorySelectedIndex(notes.foundation?.sceneId === "ace" ? -1 : todayReview.story_index);
+    setVisionRecall(todayReview.vision_recall ?? "");
+    if (Array.isArray(todayReview.goal_touches)) {
+      const saved = todayReview.goal_touches as unknown as GoalTouch[];
+      setTouches(Object.fromEntries(saved.filter(t => t?.goal_id).map(t => [t.goal_id, t])));
+    }
+    setMetricValues(Object.fromEntries(Object.entries(todayReview.metric_values ?? {}).map(([key, value]) => [key, String(value)])));
+  }, [busy, wbBusy, sessionDate, todayReview, user?.id, setDailyBreadDraft]);
 
   useEffect(() => {
     if (!workbook) return;
     setFoundation((previous) => initializeMorningFoundationSession(parseMorningFoundation(workbook.morning_foundation), previous));
   }, [workbook]);
 
-  const selectedFoundationScene = workbook?.stories[storySelectedIndex ?? storySuggestedIndex];
+  const selectedFoundationScene = storySelectedIndex === -1 ? { id: "ace", title: "ACE Is Working" }
+    : workbook?.stories[storySelectedIndex ?? storySuggestedIndex];
   useEffect(() => {
     if ((step.kind !== "vision" && step.kind !== "story") || !selectedFoundationScene) return;
     setFoundation((previous) => previous.sceneId === selectedFoundationScene.id ? previous : {
       ...previous, sceneId: selectedFoundationScene.id, sceneTitle: selectedFoundationScene.title || "Untitled scene",
     });
-  }, [step.kind, selectedFoundationScene]);
+  }, [step.kind, selectedFoundationScene?.id, selectedFoundationScene?.title]);
 
   useEffect(() => {
     if (!foundationEditing) return;
@@ -339,8 +388,10 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
   const thanksgivingSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    if (step.kind === "scripture") void ensureScripture();
-  }, [step.kind, ensureScripture]);
+    if (step.kind === "scripture" && !confirmedReading && !scriptureBusy && !scriptureError) {
+      void ensureScripture().catch(() => toast({ title: "Couldn’t load the reading. You can still use your Bible." }));
+    }
+  }, [step.kind, ensureScripture, confirmedReading, scriptureBusy, scriptureError]);
 
   useEffect(() => {
     if (step.kind === "worship" || step.kind === "thanksgiving" || step.kind === "prayer") {
@@ -355,7 +406,7 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
   }, [step.kind, conversationEntryId, refreshConversationPreview]);
 
   useEffect(() => {
-    if (step.kind !== "thanksgiving") return;
+    if (step.kind !== "thanksgiving" || !hasGratitudeEdits.current) return;
     if (thanksgivingSaveTimer.current) clearTimeout(thanksgivingSaveTimer.current);
     thanksgivingSaveTimer.current = setTimeout(() => {
       thanksgivingSaveTimer.current = null;
@@ -367,7 +418,7 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
   }, [step.kind, thanksgivingNow, thanksgivingNotYet, syncThanksgivingToJournal]);
 
   useEffect(() => {
-    if (restoredFormulaStep.current || !steps.length) return;
+    if (restoredFormulaStep.current || busy || wbBusy || !steps.length || (pendingDraftRestore.current && !draftRestored.current)) return;
     const stepParam = searchParams.get("step");
     if (stepParam !== "scripture" && stepParam !== "conversation" && stepParam !== "worship") return;
     const kind =
@@ -377,9 +428,10 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
       setStepIndex(idx);
       restoredFormulaStep.current = true;
     }
-  }, [searchParams, steps]);
+  }, [searchParams, steps, busy, wbBusy]);
 
   const setThanksgivingNowItem = useCallback((index: number, value: string) => {
+    hasGratitudeEdits.current = true;
     setThanksgivingNow((prev) => {
       const next = [...prev];
       next[index] = value;
@@ -388,6 +440,7 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
   }, []);
 
   const setThanksgivingNotYetItem = useCallback((index: number, value: string) => {
+    hasGratitudeEdits.current = true;
     setThanksgivingNotYet((prev) => {
       const next = [...prev];
       next[index] = value;
@@ -409,10 +462,10 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
       ...thanksgiving,
       conversation_entry_id: conversationEntryId ?? undefined,
       prayer_note: conversationPreview?.excerpt || undefined,
-      scripture_ref: scripture?.reference,
+      scripture_ref: confirmedReading?.reference,
       scripture_reflection: scriptureReflection.trim() || undefined,
       story_recall: storyRecall.trim() || undefined,
-      covering_note: covering.trim() || undefined,
+      covering_note: quietMode && covering === DEFAULT_COVERING_PRAYER ? undefined : covering.trim() || undefined,
       daily_assignment: dailyAssignment,
       daily_bread: dailyBreadSelection ?? undefined,
       foundation,
@@ -422,7 +475,8 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
     thanksgivingNotYet,
     conversationEntryId,
     conversationPreview?.excerpt,
-    scripture?.reference,
+    confirmedReading,
+    quietMode,
     scriptureReflection,
     dailyAssignment,
     dailyBreadSelection,
@@ -443,10 +497,11 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
         if (!flushed.ok) throw new Error("Your journal still needs to finish saving. Your morning draft has been kept.");
       }
       if (!sharedEntryId) throw new Error("Today's journal is unavailable. Your morning draft has been kept.");
-      await syncThanksgivingToJournal({ now: thanksgivingNow, notYet: thanksgivingNotYet }).then((id) => {
+      if (hasGratitudeEdits.current) await syncThanksgivingToJournal({ now: thanksgivingNow, notYet: thanksgivingNotYet }).then((id) => {
         if (!id) throw new Error("Thanksgiving could not be saved. Your morning draft has been kept.");
       });
-      const goal_touches = activeGoals.map((g) => touches[g.id] ?? {
+      const savedSurrender = quietMode && surrender === DEFAULT_SURRENDER_PRAYER ? "" : surrender;
+      const goal_touches = quietMode ? Object.values(touches) : activeGoals.map((g) => touches[g.id] ?? {
         goal_id: g.id,
         vivid_recall: g.vivid_detail ?? "",
         obedience_step: "",
@@ -470,11 +525,12 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
       };
 
       const review = await saveMorningReview(user.id, {
-        surrender_note: surrender,
+        surrender_note: savedSurrender,
         goal_touches,
         vision_recall: visionRecall,
         story_index: storyIndex ?? undefined,
-        manifesto_index: manifestoIndex,
+        manifesto_index: quietMode ? todayReview?.manifesto_index ?? undefined : manifestoIndex,
+        routine_checks: todayReview?.routine_checks as Record<string, boolean> | undefined,
         metric_values: Object.fromEntries(
           Object.entries(metricValues).map(([k, v]) => [k, Number.isNaN(Number(v)) ? v : Number(v)]),
         ),
@@ -482,10 +538,10 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
       });
       const synced = await syncMorningReviewToJournal(user.id, {
         reviewDate: defaultMorningReviewDate(),
-        surrenderNote: surrender,
+        surrenderNote: savedSurrender,
         visionRecall,
         goalTouches: goal_touches,
-        manifestoIndex,
+        manifestoIndex: quietMode ? todayReview?.manifesto_index : manifestoIndex,
         storyIndex,
         metricValues,
         connectionNotes: finalConnectionNotes,
@@ -518,6 +574,8 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
     }
   }, [
     user?.id,
+    todayReview,
+    quietMode,
     flushWorkbook,
     activeGoals,
     touches,
@@ -537,34 +595,54 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
     thanksgivingNotYet,
   ]);
 
-  const goToNextStep = useCallback(async () => {
+  const goToNextStep = useCallback(async (destination = stepIndex + 1, deferReading = false) => {
     if (navigationLock.current || saving || foundationEditing) return;
+    if (sessionDate !== localDateISO()) {
+      toast({ title: "A new day has started. Reopen Morning Formula to begin today’s journal." });
+      return;
+    }
     navigationLock.current = true; setAdvancing(true);
     try {
       await flushWorkbook();
-      if (step.kind === "story" && foundation.action.trim()) setDailyAssignmentState((previous) => ({ ...previous, mustDo: carryMorningAction(previous.mustDo, foundation.action) }));
+      const nextAction = (quietMode && dailyBreadSelection?.action.trim()) || foundation.action.trim();
+      if (nextAction && (quietMode ? steps[destination]?.kind === "assignment" : step.kind === "story")) {
+        setDailyAssignmentState(previous => ({ ...previous, mustDo: carryMorningAction(previous.mustDo, nextAction) }));
+      }
       if (user?.id && conversationEntryId) await flushMorningInlineJournals(user.id, conversationEntryId);
       if (user?.id && conversationEntryId && peekJournalDocument(user.id, conversationEntryId)) {
         const flushed = await flushJournalDocument(user.id, conversationEntryId);
         if (!flushed.ok) throw new Error("Your journal has not finished saving. Stay here and try again; your draft is kept.");
       }
-      if (stepIndex === steps.length - 2 && steps[steps.length - 1]?.kind === "done") await finish();
+      if (steps[destination]?.kind === "done") await finish();
       else {
-        if (step.kind === "thanksgiving") {
+        if (step.kind === "thanksgiving" && hasGratitudeEdits.current) {
           if (thanksgivingSaveTimer.current) { clearTimeout(thanksgivingSaveTimer.current); thanksgivingSaveTimer.current = null; }
           const id = await syncThanksgivingToJournal({ now: thanksgivingNow, notYet: thanksgivingNotYet });
           if (!id) throw new Error("Your gratitude could not be saved. Your draft is kept; please try again.");
         }
-        if (step.kind === "scripture" && scripture?.source === "reading-plan") {
-          await completeCurrentPlanDay();
+        if (step.kind === "scripture" && scripture && !confirmedReading && !deferReading) {
+          if (scripture.source === "reading-plan") await completeCurrentPlanDay();
+          setConfirmedReading(confirmReading(scripture));
         }
-        setCompletedStepKeys((previous) => [...new Set([...previous, ritualStepKey(step)])]);
-        setStepIndex((i) => Math.min(i + 1, steps.length - 1));
+        if (destination === stepIndex + 1 && !deferReading) {
+          setCompletedStepKeys(previous => [...new Set([...previous, ritualStepKey(step)])]);
+        }
+        setStepIndex(destination);
       }
     } catch (cause) { toast({ title: "Your morning is still here", description: formatSupabaseError(cause), variant: "destructive" }); }
     finally { navigationLock.current = false; setAdvancing(false); }
-  }, [saving, foundationEditing, flushWorkbook, foundation.action, user?.id, conversationEntryId, stepIndex, steps, finish, step.kind, scripture?.source, completeCurrentPlanDay, syncThanksgivingToJournal, thanksgivingNow, thanksgivingNotYet]);
+  }, [sessionDate, saving, foundationEditing, flushWorkbook, foundation.action, user?.id, conversationEntryId, stepIndex, steps, finish, step.kind, scripture, confirmedReading, quietMode, dailyBreadSelection, completeCurrentPlanDay, syncThanksgivingToJournal, thanksgivingNow, thanksgivingNotYet]);
 
+  const changeRoutine = (simple: boolean) => {
+    const full = buildRitualSteps(workbook, activeGoals, false);
+    setStepIndex(simple ? quietStepIndex(step) : Math.max(0, full.findIndex(item => item.kind === step.kind)));
+    setQuietMode(simple);
+    setGuidedMode(true);
+    setExpressMode(false);
+  };
+  const quietActive = quietMode && step.kind !== "done";
+  const nextLabel = step.kind === "scripture" && scripture && !confirmedReading ? "I’ve read it"
+    : step.kind === "assignment" ? (dailyAssignment.mustDo.trim() ? "Save and finish" : "Finish without a task") : undefined;
   if (loading) return null;
   if (!user) return <Navigate to="/auth" replace />;
 
@@ -593,16 +671,20 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
     <LivingHopeChrome
       session
       stepKey={`${ritualStepKey(step)}:${busy || wbBusy}`}
-      title="Morning formula"
-      hero={!loadingAll && step.kind !== "done" ? <MorningSessionHero
+      className={quietActive ? "quiet-morning" : undefined}
+      title={quietActive ? ritualStepLabel(step) : "Morning formula"}
+      hero={!quietMode && !loadingAll && step.kind !== "done" ? <MorningSessionHero
         steps={steps} stepIndex={stepIndex} completedStepKeys={completedStepKeys} goalTotal={activeGoals.length}
         onStepIndexChange={setStepIndex} disabled={saving || advancing || foundationEditing}
         title={step.kind === "intro" ? "Make room for your morning." : ritualStepSubtitle(step, goalIndex, activeGoals.length)}
         subtitle={step.kind === "worship" ? "Put on your worship music. Take a breath and turn your attention to God." : undefined}
       /> : undefined}
       footer={!loadingAll && step.kind !== "done" ? <MorningSessionFooter steps={steps} stepIndex={stepIndex} saving={saving || advancing} blocked={foundationEditing}
-        onBack={() => setStepIndex((i) => Math.max(0, i - 1))} onContinue={() => void goToNextStep()} /> : undefined}
-      right={
+        label={quietActive ? nextLabel : undefined}
+        onBack={() => quietActive ? void goToNextStep(stepIndex - 1, true) : setStepIndex(i => Math.max(0, i - 1))}
+        onContinue={() => void goToNextStep(stepIndex + 1, step.kind === "scripture" && !scripture)} /> : undefined}
+      right={quietActive ? <QuietOptions index={stepIndex} disabled={loadingAll || saving || advancing || foundationEditing}
+        onGo={index => void goToNextStep(index, true)} onClassic={() => changeRoutine(false)} /> :
         <MorningFormulaSessionTimer
           durationMin={formulaTimer.durationMin}
           onDurationChange={formulaTimer.setDurationMin}
@@ -633,23 +715,25 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
           <Loader2 className={cn("w-6 h-6 animate-spin", lh.spinner)} />
         </div>
       ) : (
-        <div className="flex-1 flex flex-col py-3">
-          {step.kind === "thanksgiving" && <details className="mb-4 text-sm text-muted-foreground"><summary className="min-h-11 cursor-pointer py-3">Need more time?</summary><Button type="button" variant="ghost" className="min-h-11" onClick={formulaTimer.addFiveMinutes}>Add 5 minutes for thanks</Button></details>}
-          <AnimatePresence mode="wait">
+        <div className={cn("flex-1 flex flex-col", !quietActive && "py-3")}>
+          {quietActive && <QuietProgress index={stepIndex} />}
+          {!quietMode && step.kind === "thanksgiving" && <details className="mb-4 text-sm text-muted-foreground"><summary className="min-h-11 cursor-pointer py-3">Need more time?</summary><Button type="button" variant="ghost" className="min-h-11" onClick={formulaTimer.addFiveMinutes}>Add 5 minutes for thanks</Button></details>}
+          <AnimatePresence mode={quietMode ? "sync" : "wait"}>
             <motion.div
-              key={`${expressMode}-${stepIndex}`}
+              key={`${quietMode}-${expressMode}-${stepIndex}`}
               initial={reducedMotion ? false : { opacity: 0 }}
               animate={{ opacity: 1, x: 0 }}
-              exit={reducedMotion ? undefined : { opacity: 0 }}
+              exit={reducedMotion || quietMode ? undefined : { opacity: 0 }}
               transition={{ duration: reducedMotion ? 0 : 0.15 }}
               className="flex-1 flex flex-col"
             >
-              {step.kind === "prayer" && <MorningDailyBread userId={user.id} bread={bread} />}
+              {!quietMode && step.kind === "prayer" && <MorningDailyBread userId={user.id} bread={bread} />}
               {step.kind === "done" ? <MorningSessionComplete key={`${user.id}:${journalEntryId}`} userId={user.id} entryId={journalEntryId}
-                reference={scripture?.reference} reflection={scriptureReflection} assignment={dailyAssignment}>
-                  <DailyBreadToday userId={user.id} bread={bread} />
+                reference={confirmedReading?.reference} reflection={scriptureReflection} assignment={dailyAssignment}>
+                  {!quietMode && <DailyBreadToday userId={user.id} bread={bread} />}
                 </MorningSessionComplete> : useGuidedUi ? (
-                <MorningGuidedExperience
+                <MorningExperience
+                  quiet={quietMode ? { userId: user.id, bread, confirmed: Boolean(confirmedReading), onDefer: () => void goToNextStep(stepIndex + 1, true) } : undefined}
                   step={step}
                   formalName={formalName}
                   letter={letter}
@@ -680,7 +764,7 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
                   conversationBusy={conversationBusy}
                   conversationError={conversationError}
                   ensureConversationEntry={ensureConversationEntry}
-                  scriptureReflection={scriptureReflection}
+                  scriptureReflection={quietMode && step.kind === "prayer" && !confirmedReading ? "" : scriptureReflection}
                   setScriptureReflection={setScriptureReflection}
                   dailyAssignment={dailyAssignment}
                   setDailyAssignment={setDailyAssignment}
@@ -688,7 +772,7 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
                   setSurrender={setSurrender}
                   covering={covering}
                   setCovering={setCovering}
-                  scripture={scripture}
+                  scripture={quietMode && step.kind === "prayer" && !confirmedReading ? null : scripture}
                   scriptureBusy={scriptureBusy}
                   scriptureError={scriptureError}
                   onGenerateScripture={() => void generateDaily()}
@@ -786,13 +870,14 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
                   }
                 />
               )}
-              {step.kind === "assignment" && <DailyBreadToday userId={user.id} bread={bread} />}
+              {!quietMode && step.kind === "assignment" && <DailyBreadToday userId={user.id} bread={bread} />}
             </motion.div>
           </AnimatePresence>
 
-          {step.kind !== "done" ? (
+          {!quietMode && step.kind !== "done" ? (
             <details className="mt-7 border-t border-border/40 pt-2 text-sm text-muted-foreground">
               <summary className="min-h-11 cursor-pointer py-3">Session options</summary>
+              <Button type="button" variant="ghost" className="min-h-11" disabled={saving || advancing || foundationEditing} onClick={() => changeRoutine(true)}>Use the six-step morning</Button>
               {step.kind === "intro" && <Button type="button" variant="ghost" className="min-h-11" aria-pressed={expressMode} disabled={foundationEditing} onClick={() => handleExpressModeChange(!expressMode)}>{expressMode ? "Express morning selected" : "Use express morning"}</Button>}
               <Button type="button" variant="ghost" className="min-h-11" disabled={saving || advancing || foundationEditing} onClick={() => handleGuidedModeChange(!useGuidedUi)}>{useGuidedUi ? "Use structured view" : "Use guided view"}</Button>
             </details>
