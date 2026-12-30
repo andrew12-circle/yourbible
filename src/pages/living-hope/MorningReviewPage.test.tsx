@@ -75,7 +75,7 @@ it("goes straight to worship, saves both lists, carries the actual reading and f
   await tap("Next prayer prompt");
   expect(await screen.findByText("Jhn 3")).toBeTruthy();
   await tap("Continue to Story");
-  expect(await screen.findByText("My scene")).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "My scene" })).toBeTruthy();
   await tap("Continue to Today");
   expect(await screen.findByText("Call the family")).toBeTruthy();
   await tap("Edit my step");

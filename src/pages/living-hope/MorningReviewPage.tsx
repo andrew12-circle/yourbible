@@ -70,6 +70,8 @@ import { cn } from "@/lib/utils";
 import { completeDailyAlignmentHabit } from "@/lib/habits/api";
 import { localDateISO } from "@/lib/lifePriorities";
 
+const aceScene = { id: "ace", title: "ACE Is Working" };
+
 export default function MorningReviewPage() {
   const auth = useAuth();
   return <MorningReviewSession key={`${auth.user?.id ?? "guest"}:${localDateISO()}`} auth={auth} />;
@@ -290,14 +292,14 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
     setFoundation((previous) => initializeMorningFoundationSession(parseMorningFoundation(workbook.morning_foundation), previous));
   }, [workbook]);
 
-  const selectedFoundationScene = storySelectedIndex === -1 ? { id: "ace", title: "ACE Is Working" }
+  const selectedFoundationScene = storySelectedIndex === -1 ? aceScene
     : workbook?.stories[storySelectedIndex ?? storySuggestedIndex];
   useEffect(() => {
     if ((step.kind !== "vision" && step.kind !== "story") || !selectedFoundationScene) return;
     setFoundation((previous) => previous.sceneId === selectedFoundationScene.id ? previous : {
       ...previous, sceneId: selectedFoundationScene.id, sceneTitle: selectedFoundationScene.title || "Untitled scene",
     });
-  }, [step.kind, selectedFoundationScene?.id, selectedFoundationScene?.title]);
+  }, [step.kind, selectedFoundationScene]);
 
   useEffect(() => {
     if (!foundationEditing) return;
@@ -631,7 +633,7 @@ function MorningReviewSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
       }
     } catch (cause) { toast({ title: "Your morning is still here", description: formatSupabaseError(cause), variant: "destructive" }); }
     finally { navigationLock.current = false; setAdvancing(false); }
-  }, [sessionDate, saving, foundationEditing, flushWorkbook, foundation.action, user?.id, conversationEntryId, stepIndex, steps, finish, step.kind, scripture, confirmedReading, quietMode, dailyBreadSelection, completeCurrentPlanDay, syncThanksgivingToJournal, thanksgivingNow, thanksgivingNotYet]);
+  }, [sessionDate, saving, foundationEditing, flushWorkbook, foundation.action, user?.id, conversationEntryId, stepIndex, steps, finish, step, scripture, confirmedReading, quietMode, dailyBreadSelection, completeCurrentPlanDay, syncThanksgivingToJournal, thanksgivingNow, thanksgivingNotYet]);
 
   const changeRoutine = (simple: boolean) => {
     const full = buildRitualSteps(workbook, activeGoals, false);
