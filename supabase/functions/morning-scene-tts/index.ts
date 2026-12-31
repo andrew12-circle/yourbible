@@ -24,7 +24,6 @@ Deno.serve(async (req) => {
     const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const ELEVENLABS_API_KEY = Deno.env.get("ELEVENLABS_API_KEY");
     const configuredVoice = Deno.env.get("ELEVENLABS_SCENE_VOICE_ID") || DEFAULT_VOICE_ID;
-    if (!ELEVENLABS_API_KEY) throw new Error("ELEVENLABS_API_KEY missing");
 
     const auth = req.headers.get("Authorization") ?? "";
     const userClient = createClient(SUPABASE_URL, SUPABASE_ANON, {
@@ -103,6 +102,14 @@ Deno.serve(async (req) => {
       });
     }
 
+    if (!ELEVENLABS_API_KEY) {
+      console.error("morning-scene-tts: missing ElevenLabs configuration");
+      return new Response(JSON.stringify({ error: "Narration service is not configured", code: "provider_configuration" }), {
+        status: 503,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     const eleven = await fetch(
       `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}?output_format=${OUTPUT_FORMAT}`,
       {
@@ -121,8 +128,19 @@ Deno.serve(async (req) => {
     );
 
     if (!eleven.ok) {
-      const detail = await eleven.text();
-      return new Response(JSON.stringify({ error: "ElevenLabs generation failed", detail: detail.slice(0, 500) }), {
+      // Do not log private scene text, provider response bodies, credentials, or URLs.
+      const detail = await eleven.json().catch(() => null);
+      const rawCode = detail?.detail?.status ?? detail?.detail?.code;
+      const providerCode = typeof rawCode === "string" && /^[a-zA-Z0-9_-]{1,80}$/.test(rawCode) ? rawCode : "unknown";
+      console.error("morning-scene-tts: provider rejected narration", { status: eleven.status, providerCode });
+      const error = eleven.status === 401 || eleven.status === 403
+        ? "ElevenLabs authorization failed. Check the narration service credentials."
+        : eleven.status === 402 || providerCode === "quota_exceeded"
+          ? "ElevenLabs narration quota is exhausted."
+          : eleven.status === 429
+            ? "ElevenLabs is temporarily rate limited."
+            : "ElevenLabs could not generate this narration.";
+      return new Response(JSON.stringify({ error, code: "provider_unavailable", upstream_status: eleven.status }), {
         status: 502,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });

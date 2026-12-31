@@ -10,6 +10,7 @@ import { SceneCoverImage } from "@/components/living-hope/SceneCoverImage";
 import { QuietStoryPlayer } from "@/components/living-hope/QuietStoryPlayer";
 import { supabase } from "@/integrations/supabase/client";
 import { getSignedPhotoUrl } from "@/lib/journal/photos";
+import { useDeviceSceneNarration } from "@/hooks/useDeviceSceneNarration";
 import { getOrCreateSceneNarration } from "@/lib/livingHope/sceneNarration";
 import type { WorkbookStory } from "@/lib/livingHope/workbookTypes";
 import { newId } from "@/lib/livingHope/workbookTypes";
@@ -182,6 +183,11 @@ function StoryLibrary({
   const [playing, setPlaying] = useState(false);
   const [audioError, setAudioError] = useState("");
   const audioRef = useRef<HTMLAudioElement>(null);
+  const [fallback, setFallback] = useState<{ key: string; title: string; text: string } | null>(null);
+  const { active: devicePlaying, error: deviceError, supported: deviceSupported, start: startDevice, stop: stopDevice } = useDeviceSceneNarration();
+  const requestId = useRef(0);
+  const lastScene = useRef<{ key: string; title: string; text: string } | null>(null);
+  useEffect(() => () => { requestId.current++; }, []);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const audioFileInputRef = useRef<HTMLInputElement>(null);
   const [uploadTarget, setUploadTarget] = useState<"ace" | number | null>(null);
@@ -262,7 +268,10 @@ function StoryLibrary({
   useEffect(() => {
     if (!audio?.url || !audioRef.current) return;
     audioRef.current.load();
-    void audioRef.current.play().then(() => setPlaying(true)).catch(() => setPlaying(false));
+    void audioRef.current.play().then(() => setPlaying(true)).catch(() => {
+      setPlaying(false);
+      setAudioError("Recording could not autoplay. Press Play to retry.");
+    });
   }, [audio?.url]);
 
   const saveAce = useCallback((next: AceSceneSettings) => {
@@ -419,6 +428,10 @@ function StoryLibrary({
     if (!story || !onDeleteStory) return;
     if (!window.confirm("Delete this scene? This cannot be undone.")) return;
     setDeletingStoryId(story.id);
+    requestId.current++;
+    setNarratingKey(null);
+    stopDevice();
+    setFallback(null);
     try {
       if (story.cover_storage_path) {
         await supabase.storage.from("journal-photos").remove([story.cover_storage_path]).catch(() => undefined);
@@ -444,51 +457,47 @@ function StoryLibrary({
     } finally {
       setDeletingStoryId(null);
     }
-  }, [audio?.key, onDeleteStory, stories, user?.id]);
+  }, [audio?.key, onDeleteStory, stories, user?.id, stopDevice]);
 
-  const listenToScene = useCallback(async (key: string, title: string, text: string, uploadedUrl?: string) => {
+  const listenToScene = useCallback(async (key: string, title: string, text: string, uploadedUrl?: string, storagePath?: string) => {
+    const id = ++requestId.current;
+    stopDevice();
+    setFallback(null);
     setAudioError("");
-    if (uploadedUrl) {
-      if (audio?.key === key && audio.url === uploadedUrl) {
+    setNarratingKey(null);
+    if (text.trim()) lastScene.current = { key, title, text };
+    try {
+      if (audio?.key === key && (!text.trim() || !audioRef.current?.paused || (!storagePath && (!uploadedUrl || audio.url === uploadedUrl)))) {
         const el = audioRef.current;
         if (!el) return;
-        if (el.paused) {
-          await el.play();
-          setPlaying(true);
-        } else {
-          el.pause();
-          setPlaying(false);
-        }
-      } else {
-        setAudio({ key, title, url: uploadedUrl });
+        if (el.paused) await el.play();
+        else el.pause();
+        return;
       }
-      return;
-    }
-
-    if (audio?.key === key && audio.url) {
-      const el = audioRef.current;
-      if (!el) return;
-      if (el.paused) {
-        await el.play();
-        setPlaying(true);
-      } else {
-        el.pause();
-        setPlaying(false);
+      audioRef.current?.pause();
+      setAudio(null);
+      setPlaying(false);
+      setNarratingKey(key);
+      // Signed recording URLs expire. Refresh from the original private file on every new selection.
+      const freshUrl = storagePath ? await getSceneAudioUrl(storagePath) : uploadedUrl;
+      if (id !== requestId.current) return;
+      if (freshUrl) {
+        setAudio({ key, title, url: freshUrl });
+        return;
       }
-      return;
-    }
-
-    if (!text.trim()) return;
-    setNarratingKey(key);
-    try {
+      if (storagePath) throw new Error("Your saved recording could not be opened. It has not been changed.");
+      if (!text.trim()) return;
       const result = await getOrCreateSceneNarration({ sceneId: key, text });
-      setAudio({ key, title, url: result.audioUrl });
+      if (id === requestId.current) setAudio({ key, title, url: result.audioUrl });
     } catch (error) {
+      if (id !== requestId.current) return;
       setAudioError(error instanceof Error ? error.message : "Could not create narration");
+      const scene = text.trim() ? { key, title, text } : lastScene.current;
+      if (scene?.key === key) setFallback(scene);
     } finally {
-      setNarratingKey(null);
+      if (id === requestId.current) setNarratingKey(null);
     }
-  }, [audio]);
+  }, [audio, stopDevice]);
 
   const listenLabel = (key: string) => {
     if (narratingKey === key) return "Preparing…";
@@ -519,11 +528,33 @@ function StoryLibrary({
               <p className="truncate text-sm font-semibold">{audio.title}</p>
               <p className={lh.footnote}>ElevenLabs narration · saved and reused</p>
             </div>
-            <audio ref={audioRef} src={audio.url} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} />
+            <audio ref={audioRef} src={audio.url} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} onError={() => {
+              setPlaying(false);
+              setAudioError("Recording could not play. Select the scene again or use device voice.");
+              if (lastScene.current?.key === audio.key) setFallback(lastScene.current);
+              setAudio(null);
+            }} />
           </div>
         ) : null}
 
-        {audioError ? <p className="mb-3 text-sm text-destructive">{audioError}</p> : null}
+        {audioError ? <p role="status" className="mb-3 text-sm text-destructive">{audioError}</p> : null}
+        {fallback && deviceSupported ? (
+          <div className={cn(lh.cardFlat, "mb-4 flex flex-wrap items-center gap-3 p-3")}>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold">{fallback.title}</p>
+              <p className={lh.footnote}>Device voice · no ElevenLabs credits used</p>
+              {deviceError ? <p role="status" className="text-sm text-destructive">{deviceError}</p> : null}
+            </div>
+            <Button type="button" variant="outline" onClick={() => {
+              if (devicePlaying) stopDevice();
+              else {
+                audioRef.current?.pause();
+                setAudio(null);
+                startDevice(fallback.text);
+              }
+            }}>{devicePlaying ? "Stop device voice" : "Listen with device voice"}</Button>
+          </div>
+        ) : null}
 
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
           <article className={cn(lh.cardFlat, "min-w-0 overflow-hidden", editingAce && "col-span-2 md:col-span-2")}>
@@ -557,7 +588,7 @@ function StoryLibrary({
                       <>
                         <p className={cn(lh.footnote, "truncate")}>{ace.audioFileName || "Uploaded recording"}</p>
                         <div className="grid grid-cols-3 gap-2">
-                          <Button type="button" variant="outline" disabled={!aceAudioUrl} onClick={() => void listenToScene("ace", "ACE Is Working", ace.text, aceAudioUrl)}>Play</Button>
+                          <Button type="button" variant="outline" disabled={narratingKey === "ace"} onClick={() => void listenToScene("ace", "ACE Is Working", ace.text, aceAudioUrl, ace.audioStoragePath)}>Play</Button>
                           <Button type="button" variant="outline" disabled={uploadingAudioKey === "ace"} onClick={() => requestAudioUpload("ace")}>Replace</Button>
                           <Button type="button" variant="ghost" className="text-destructive hover:text-destructive" disabled={uploadingAudioKey === "ace"} onClick={() => void removeUploadedAudio("ace")}>Remove</Button>
                         </div>
@@ -579,7 +610,7 @@ function StoryLibrary({
                     <Button type="button" variant="outline" className={cn(lh.btnSecondary, "h-9 min-w-0 gap-1 px-2 text-xs")} onClick={() => setOpenStory(openStory === "ace" ? null : "ace")}>
                       <BookOpen className="h-3.5 w-3.5 shrink-0" /> <span>Read</span>
                     </Button>
-                    <Button type="button" className={cn(lh.btnPrimary, "h-9 min-w-0 gap-1 px-2 text-xs")} disabled={narratingKey === "ace"} onClick={() => void listenToScene("ace", "ACE Is Working", ace.text, aceAudioUrl)}>
+                    <Button type="button" className={cn(lh.btnPrimary, "h-9 min-w-0 gap-1 px-2 text-xs")} disabled={narratingKey === "ace"} onClick={() => void listenToScene("ace", "ACE Is Working", ace.text, aceAudioUrl, ace.audioStoragePath)}>
                       {narratingKey === "ace" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : audio?.key === "ace" && playing ? <Pause className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
                       {listenLabel("ace")}
                     </Button>
@@ -627,7 +658,7 @@ function StoryLibrary({
                           <>
                             <p className={cn(lh.footnote, "truncate")}>{story.narration_file_name || "Uploaded recording"}</p>
                             <div className="grid grid-cols-3 gap-2">
-                              <Button type="button" variant="outline" disabled={!storyAudioUrls[story.id]} onClick={() => void listenToScene(story.id, title, story.text, storyAudioUrls[story.id])}>Play</Button>
+                              <Button type="button" variant="outline" disabled={narratingKey === story.id} onClick={() => void listenToScene(story.id, title, story.text, storyAudioUrls[story.id], story.narration_storage_path)}>Play</Button>
                               <Button type="button" variant="outline" disabled={uploadingAudioKey === story.id} onClick={() => requestAudioUpload(index)}>Replace</Button>
                               <Button type="button" variant="ghost" className="text-destructive hover:text-destructive" disabled={uploadingAudioKey === story.id} onClick={() => void removeUploadedAudio(index)}>Remove</Button>
                             </div>
@@ -656,7 +687,7 @@ function StoryLibrary({
                         <Button type="button" variant="outline" className={cn(lh.btnSecondary, "h-9 min-w-0 gap-1 px-2 text-xs")} onClick={() => { onSelectedIndexChange(index); setOpenStory(openStory === index ? null : index); }}>
                           <BookOpen className="h-3.5 w-3.5 shrink-0" /> <span>Read</span>
                         </Button>
-                        <Button type="button" className={cn(lh.btnPrimary, "h-9 min-w-0 gap-1 px-2 text-xs")} disabled={narratingKey === story.id} onClick={() => void listenToScene(story.id, title, story.text, storyAudioUrls[story.id])}>
+                        <Button type="button" className={cn(lh.btnPrimary, "h-9 min-w-0 gap-1 px-2 text-xs")} disabled={narratingKey === story.id} onClick={() => void listenToScene(story.id, title, story.text, storyAudioUrls[story.id], story.narration_storage_path)}>
                           {narratingKey === story.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : audio?.key === story.id && playing ? <Pause className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
                           {listenLabel(story.id)}
                         </Button>
